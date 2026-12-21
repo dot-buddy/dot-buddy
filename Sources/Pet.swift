@@ -626,7 +626,7 @@ final class Pet: NSObject, NSMenuDelegate {
       let cx = min(max(pos.x, n.x0 + halfW), n.x1 - halfW)
       if abs(cx - pos.x) < 260 {                                                      // Hop sideways (the uncovered side of the same floor)
         opts.append((abs(cx - pos.x) < 120 ? 0.45 : 0.3, { [unowned self] in
-          self.edgeHop(to: CGPoint(x: cx, y: n.y), then: .stand, floor: n.id, dur: 0.3 + Double(abs(cx - self.pos.x)) / 1200, peak: 18); self.actUntil = self.now + 0.8; return true }))
+          self.edgeHop(to: CGPoint(x: cx, y: n.y), then: .stand, floor: n.id, dur: 0.3 + Double(abs(cx - self.pos.x)) / 1200, peak: 18, far: true); self.actUntil = self.now + 0.8; return true }))
       }
     }
     let lows = floors.filter { $0.y < pos.y - 40 && !$0.id.hasSuffix(":x") && $0.x1 - $0.x0 >= halfW * 2 + 12 && abs(min(max(pos.x, $0.x0), $0.x1) - pos.x) < 500 }
@@ -974,7 +974,12 @@ final class Pet: NSObject, NSMenuDelegate {
   var fallCheck = CGPoint.zero, fallCheckT = 0.0
   var walkHop = false, jumpUp = false, jumpPeak: CGFloat = 28, afterJump: Act?, afterFloor: String?
   /// Edge crossing: hop a short way instead of teleporting, then on to the next action
-  func edgeHop(to p: CGPoint, then next: Act, floor fid: String? = nil, dur: Double = 0.26, peak: CGFloat = 10) {
+  /// A short hop covers at most a few body widths; `far` is for callers whose duration grows with the distance
+  func edgeHop(to p: CGPoint, then next: Act, floor fid: String? = nil, dur: Double = 0.26, peak: CGFloat = 10, far: Bool = false) {
+    if !far, abs(p.x - pos.x) > halfW * 4 {                                        // Never fly across a window in a fraction of a second: stand and choose again
+      if prof { FileHandle.standardError.write("  edgeHop refused \(Int(pos.x))->\(Int(p.x))\n".data(using: .utf8)!) }
+      act = .stand; actUntil = now + 0.6; return
+    }
     afterJump = next; afterFloor = fid; targetFloor = nil; floorID = nil; jumpUp = false; jumpPeak = peak
     act = .jump(pos, p, now + 0.08, dur)
     schedule(1.0 / 60)
@@ -1238,7 +1243,9 @@ final class Pet: NSObject, NSMenuDelegate {
       pos.x += dir * (t < stumbleUntil ? 12 : 38) * CGFloat(mdt)
       if Double.random(in: 0...1) < dt / 40 { stumbleUntil = t + 0.35 }                 // Sometimes a stumble
       else if Double.random(in: 0...1) < dt / 14 { standLook = Int(-dir); act = .stand; actUntil = t + 0.8; break }   // Stop and look back
-      if pos.x < f.x0 + halfW || pos.x > f.x1 - halfW {
+      // Only the end it walks toward. When its window's left part gets covered, the floor's left end can move to just right of it while it walks right:
+      // that counted as reaching the end, and the hop to "the end" went to the far right end of the window in 0.22s (2026-12-21)
+      if dir > 0 ? pos.x > f.x1 - halfW : pos.x < f.x0 + halfW {
         pos.x = min(max(pos.x, f.x0 + halfW), f.x1 - halfW)
         let r = Double.random(in: 0...1), realEdge = dir > 0 ? f.edgeR : f.edgeL
         let beyond = CGPoint(x: (dir > 0 ? f.x1 : f.x0) + dir * (halfW + 6), y: f.y + 8 * scale)
