@@ -157,19 +157,25 @@ func timeLines(_ x: Ctx) -> [String] {
   if x.seasonal { a += seasonLines(x) }
   return a
 }
-/// Seasonal mutterings: Christmas in December, the last day of the year, New Year's Day
+/// Seasonal mutterings: Christmas in December, the last day of the year, New Year's Day and the rest of January (with the year in it)
 func seasonLines(_ x: Ctx) -> [String] {
+  let y = x.year
   switch (x.month, x.day) {
   case (12, 24): return T(["오늘은 크리스마스 이브!", "산타 할아버지 오시려나?", "양말 걸어 둬야지~", "착하게 지냈지?"], ["It's Christmas Eve!", "Is Santa on his way?", "Time to hang the stockings~", "Have you been good this year?"])
   case (12, 25): return T(["메리 크리스마스!", "선물 받았어?", "크리스마스에도 일하는 거야?", "케이크 먹자~"], ["Merry Christmas!", "Got any presents?", "Working on Christmas?", "Cake time~"])
   case (12, 31): return T(["올해 마지막 날이야!", "올해도 수고 많았어", "내년에도 같이 하자~"], ["Last day of the year!", "You did great this year", "Let's do next year together~"])
-  case (1, 1): return T(["새해 복 많이 받아!", "올해도 잘 부탁해~", "새해 목표 세웠어?"], ["Happy New Year!", "Here's to a great year~", "Any New Year's resolutions?"])
+  case (1, 1): return T(["\(y)년 새해 복 많이 받아!", "새해 복 많이 받아!", "올해도 잘 부탁해~", "새해 목표 세웠어?"], ["Happy \(y)!", "Happy New Year!", "Here's to a great year~", "Any New Year's resolutions?"])
+  case (1, _):                                                   // all of January: the new year comes up often (no 1-in-4 like the party lines)
+    let party = partySeason(year: x.year, month: x.month, day: x.day) && Int.random(in: 0..<4) == 0 ? partyLines : []
+    return party + T(["\(y)년도 잘 부탁해~", "\(y)년 첫 달이야!", "새해 목표는 잘 지키고 있어?", "Copyright \(y)로 고칠 때야!", "아직 \(y - 1)년이라고 쓰는 거 아니지?", "올해는 버그 적게!", "\(y)년엔 뭐 만들 거야?", "떡국 먹었어?"],
+                     ["Here's to \(y)~", "First month of \(y)!", "Sticking to your resolutions?", "Time to bump the copyright to \(y)!", "Still typing \(y - 1) out of habit?", "Fewer bugs this year!", "What are we building in \(y)?", "Still in holiday mode?"])
   case (12, 1...23): return T(["모자 어때? 잘 어울려?", "크리스마스가 다가온다~", "눈 왔으면 좋겠다", "캐럴 듣고 싶어", "산타 모자 따뜻해"], ["Like my hat?", "Christmas is coming~", "I hope it snows", "Feels like carol season", "This Santa hat is cozy"])
   default:
     guard partySeason(year: x.year, month: x.month, day: x.day), Int.random(in: 0..<4) == 0 else { return [] }   // three months is long: now and then, not half of every muttering
-    return T(["파티 모자 어때?", "오픈 기념 파티 중!", "와 줘서 고마워~", "새 친구들이 생기면 좋겠다"], ["Like my party hat?", "Launch party!", "Thanks for having me~", "Hope we make new friends"])
+    return partyLines
   }
 }
+var partyLines: [String] { T(["파티 모자 어때?", "오픈 기념 파티 중!", "와 줘서 고마워~", "새 친구들이 생기면 좋겠다"], ["Like my party hat?", "Launch party!", "Thanks for having me~", "Hope we make new friends"]) }
 var LAST_LINES: [String] = []
 /// Praise — when many Claude sessions run at once (sessions) or friends (agents) are called one after another (agents). record: today's best record
 func praiseLine(sessions n: Int = 0, agents: Int = 0, record: Bool = false, label: String = T("클로드", "Claude"), custom: [String] = []) -> String {

@@ -384,6 +384,8 @@ check("계절 — 파티 기간 말, 끄면 안 나옴", (any("party" in l.lower
 check("계절 — 눈은 12월에, 5분에 1분만", [run_ok("--snow-time", m, mi) for m, mi in [("12", "0"), ("12", "35"), ("12", "3"), ("11", "0"), ("1", "5")]], [True, True, False, False, False])
 check("계절 — 크리스마스·새해에만, 끄면 안 나옴", (any(xmas.search(l) for l in en_lines("idle", "date=12-25", "hour=15")), any(xmas.search(l) for l in en_lines("idle", "date=12-25", "hour=15", "seasonal=0")),
       any(xmas.search(l) for l in en_lines("idle", "date=7-1", "hour=15")), any("New Year" in l for l in en_lines("idle", "date=1-1", "hour=15"))), (True, False, False, True))
+check("계절 — 1월 내내 새해 말, 연도는 그해 숫자, 끄면 안 나옴", (sum("2027" in l for l in en_lines("idle", "date=2027-01-20", "hour=15")) > 20, any("2028" in l for l in en_lines("idle", "date=2028-01-20", "hour=15")),
+      any("2027" in l for l in en_lines("idle", "date=2027-01-20", "hour=15", "seasonal=0")), any("2027" in l for l in en_lines("idle", "date=2027-02-10", "hour=15"))), (True, True, False, False))
 
 # community characters (the client side; the pack rules are tested in dot-buddy/characters): installing from the list works,
 # and a file that doesn't match the list, an id with a path in it, or a folder the user made themselves is refused.
