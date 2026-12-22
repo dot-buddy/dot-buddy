@@ -86,7 +86,11 @@ final class Pet: NSObject, NSMenuDelegate {
   var view: PetView!
   var pos = CGPoint.zero
   var vel = CGVector(dx: 0, dy: 0)
-  var act: Act = .fall
+  var act: Act = .fall {
+    didSet {                                                                         // Starting to fall between ticks: the first step would cover the whole slow standing tick (0.25 s) and jump 150 pt at once
+      if case .fall = act { if case .fall = oldValue { return }; lastTick = now; schedule(1.0 / 60) }
+    }
+  }
   var actUntil = 0.0
   var floorID: String?
   var floors: [Floor] = []
@@ -554,7 +558,7 @@ final class Pet: NSObject, NSMenuDelegate {
     let gone = { (owner: String) -> Bool in owner.first == "w" && Int(owner.dropFirst()).map { !sc.order.contains($0) } == true && !sc.floors.contains { $0.owner == owner } }
     if old == nil, let aim = airTarget(), gone(aim) {                               // In the air on the way to a window that just closed (dropping in onto it, or jumping to it):
       targetFloor = nil; afterJump = nil; afterFloor = nil; dropOwner = nil; passThru = false   // dropping in passes behind other windows and keeps the level of that window, so it fell behind the one below
-      if case .jump = act { act = .fall; vel = .init(dx: 0, dy: 0) }
+      if case let .jump(a, b, t0, dur) = act { act = .fall; vel = jumpVel(a, b, t0, dur) }   // Falls on along its arc: with no speed it stopped dead in the air and dropped straight down
       if prof { FileHandle.standardError.write("  target gone \(aim)\n".data(using: .utf8)!) }
       if now - spaceChangedAt > 2.5 { startleUntil = now + 0.7 }; fallInFront()
     }
@@ -563,7 +567,7 @@ final class Pet: NSObject, NSMenuDelegate {
     } else if let o = old {
       let back = floors.first(where: { $0.owner == o.owner && abs($0.y - pos.y) < 3 && pos.x >= $0.x0 - 3 * scale && pos.x <= $0.x1 + 3 * scale })
       if back != nil, graceUntil > 0 { graceUntil = 0; if prof { FileHandle.standardError.write("  GRACE back\n".data(using: .utf8)!) } }
-      if back == nil, coverGrace(o) { floors.append(o) }                            // Covered by a window brought to the front: wait in place a moment (it may come right back)
+      if back == nil, coverGrace(o) { floors.insert(o, at: 0) }                     // First: parts are numbered from the left, so what is still visible of the edge can have the same id, and one step there would throw the pet across the window   // Covered by a window brought to the front: wait in place a moment (it may come right back)
       else if let n = back {
         floorID = n.id
         switch act {
@@ -967,7 +971,10 @@ final class Pet: NSObject, NSMenuDelegate {
   func landing(_ id: String?) -> String? {
     guard let id else { return nil }
     let under = { (f: Floor) -> Bool in self.pos.x >= f.x0 - self.halfW && self.pos.x <= f.x1 + self.halfW }
-    if let f = floors.first(where: { $0.id == id }), under(f) { return id }
+    if let f = floors.first(where: { $0.id == id }), under(f) {
+      if abs(f.y - pos.y) < 40 { pos.y = f.y; return id }
+      return nil                                                                     // Its window was moved up or down in mid-jump: standing there would be standing in the air
+    }
     let owner = id.prefix { $0 != ":" }
     return floors.first { $0.owner == owner && abs($0.y - pos.y) < 3 && under($0) }?.id
   }
@@ -983,6 +990,13 @@ final class Pet: NSObject, NSMenuDelegate {
     afterJump = next; afterFloor = fid; targetFloor = nil; floorID = nil; jumpUp = false; jumpPeak = peak
     act = .jump(pos, p, now + 0.08, dur)
     schedule(1.0 / 60)
+  }
+  /// Speed in the middle of a jump, held to what a fall can take over without shooting off
+  func jumpVel(_ a: CGPoint, _ b: CGPoint, _ t0: Double, _ dur: Double) -> CGVector {
+    guard now > t0, !jumpUp else { return .zero }                                    // Still crouching, or shooting straight up
+    let e = CGFloat(min(1, (now - t0) / dur)), peak = max(a.y, b.y) + jumpPeak + abs(b.x - a.x) * 0.06 + pounceBoost
+    let dy = (2 * (1 - e) * (peak - a.y) + 2 * e * (b.y - peak)) / CGFloat(dur)
+    return CGVector(dx: min(max((b.x - a.x) / CGFloat(dur), -450), 450), dy: min(dy, 400))
   }
   var slideStop: CGFloat = 0
   var hangOwner = "", hangY: CGFloat = 0, sideOwner = ""
@@ -1269,7 +1283,7 @@ final class Pet: NSObject, NSMenuDelegate {
     case let .roll(dir):
       guard let f = floor else { act = .fall; break }
       pos.x += dir * 120 * CGFloat(mdt)
-      if pos.x < f.x0 + halfW * 0.3 || pos.x > f.x1 - halfW * 0.3 {
+      if dir > 0 ? pos.x > f.x1 - halfW * 0.3 : pos.x < f.x0 + halfW * 0.3 {          // Only the end it rolls toward (see walk)
         if f.widget { floorID = nil; vel = CGVector(dx: dir * 120, dy: 0); act = .fall }   // Rolls off the end of the widget
         else { pos.x = min(max(pos.x, f.x0 + halfW), f.x1 - halfW); act = .roll(-dir) }
       } else if t > actUntil { decide() }
@@ -1433,7 +1447,7 @@ final class Pet: NSObject, NSMenuDelegate {
   /// If the user moves the window it is standing, hanging or climbing on, ride along. A hard shake makes it lose its grip, and if the window closes or goes down it is startled and falls
   func stepRide(_ t: Double) {
     guard let o = grip, o.first == "w", let num = UInt32(o.dropFirst()) else { rideOwner = ""; dragMouse = nil; return }
-    if NSEvent.pressedMouseButtons & 1 != 0, t < rideUntil, rideOwner == o {   // Dragging the window with the mouse: the window moves exactly like the mouse; move along each tick by the mouse delta
+    if NSEvent.pressedMouseButtons & 1 != 0, t < rideUntil, t >= resizeUntil, rideOwner == o {   // Dragging the window with the mouse: the window moves exactly like the mouse; move along each tick by the mouse delta
       let m = NSEvent.mouseLocation
       if let l = dragMouse, m != l {
         let dx = m.x - l.x, dy = m.y - l.y
@@ -1468,11 +1482,14 @@ final class Pet: NSObject, NSMenuDelegate {
     guard rideOwner == o else { rideOwner = o; rideRect = r; return }
     // Shrinking fast with no mouse button down: being minimized (⌘M) or hidden, the genie animation pulls the window into the Dock.
     // Don't ride it down there (that looked like a teleport); let go and fall from where it was
-    if dragMouse == nil, NSEvent.pressedMouseButtons & 1 == 0, r.width < rideRect.width * 0.8 || r.height < rideRect.height * 0.8 {
+    // (the top edge still under its feet means it was only made smaller, by a tiling shortcut)
+    let kept = abs(r.maxY - rideRect.maxY) < 1 && pos.x > r.minX + halfW * 0.5 && pos.x < r.maxX - halfW * 0.5
+    if dragMouse == nil, NSEvent.pressedMouseButtons & 1 == 0, !kept, r.width < rideRect.width * 0.8 || r.height < rideRect.height * 0.8 {
       rideOwner = ""; floorID = nil; vel = .init(dx: 0, dy: 260); act = .fall; startleUntil = t + 0.7; tumble = true
       floors.removeAll { $0.owner == o }; lastFloors = 0; sceneActiveUntil = t + 3; fallInFront()
       return
     }
+    if abs(r.width - rideRect.width) > 1 || abs(r.height - rideRect.height) > 1 { resizeRide(o, to: r, t); return }
     let dx = r.minX - rideRect.minX, dy = r.maxY - rideRect.maxY
     if dragMouse != nil {                                                            // Dragging with the mouse: the mouse already moved it; queries arrive late, so correct only when far off
       if dx != 0 || dy != 0 { rideUntil = t + 0.6 }
@@ -1487,6 +1504,32 @@ final class Pet: NSObject, NSMenuDelegate {
       shiftFloors(o, dx, dy); if dy > 0 { pos.y = min(pos.y, rideRect.maxY - 1) }; return
     }
     shiftRide(o, dx, dy, t, smooth: true)
+  }
+  var resizeUntil = 0.0
+  /// The window was resized, not moved: only the edges that moved take the pet along. Followed as a move, dragging the left edge carried a pet
+  /// at the other end off the right end and it fell (2026-12-22)
+  func resizeRide(_ o: String, to r: CGRect, _ t: Double) {
+    let a = rideRect, dL = r.minX - a.minX, dR = r.maxX - a.maxX, dTop = r.maxY - a.maxY, dBot = r.minY - a.minY
+    rideRect = r; rideUntil = t + 0.6; resizeUntil = t + 0.6; dragMouse = nil
+    let x0 = { (f: Floor) in abs(f.x0 - a.minX) < 1 ? r.minX : max(f.x0, r.minX) }, x1 = { (f: Floor) in abs(f.x1 - a.maxX) < 1 ? r.maxX : min(f.x1, r.maxX) }
+    var p = pos
+    switch act {                                                                     // On a side or at a corner: with that edge
+    case .climb(_, let side): p.x += side > 0 ? dL : dR
+    case .descend(let d), .slide(let d): p.x += d < 0 ? dL : dR; slideStop += dBot
+    case .hang(_, let d): p.x += d < 0 ? dL : dR; p.y += dTop; hangY += dTop
+    case .sitEdge(let d): p.x += d < 0 ? dL : dR; p.y += dTop
+    case _ where floorID == visit.floorID: p.x += dL; p.y += dBot                    // Visiting: its spot is counted from the bottom-left corner
+    default:                                                                         // On top: it stays where it is, and an end that reaches it pushes it
+      p.y += dTop
+      if let f = floor { p.x = max(min(p.x, x1(f) - halfW * 0.5), x0(f) + halfW * 0.5) }
+    }
+    if abs(p.x - pos.x) > 60 { lastFloors = 0; return }                              // The top is gone from under it in one go: the rescan finds it a way off
+    for i in floors.indices where floors[i].owner == o {
+      let f = floors[i]; floors[i] = f.id == visit.floorID ? visitFloor(r) ?? f : Floor(id: f.id, owner: f.owner, kind: f.kind, y: f.y + dTop, x0: x0(f), x1: x1(f), bottom: f.bottom + dBot, edgeL: f.edgeL, edgeR: f.edgeR, rect: r)
+    }
+    if hypot(p.x - pos.x, p.y - pos.y) < 120 { rideOff.dx -= p.x - pos.x; rideOff.dy -= p.y - pos.y }
+    if t > wobbleUntil - 0.1 { wobbleUntil = t + 0.25 }
+    pos = p
   }
   /// Landing after the floor gave way: a long drop reels, a short one squashes and shakes it off. It hummed or cheered at once after falling 1000 pt (2026-12-02)
   func tumbleLand(_ drop: CGFloat, _ t: Double) -> Bool {
@@ -1686,7 +1729,8 @@ final class Pet: NSObject, NSMenuDelegate {
     return w.contains(CGPoint(x: b.x, y: b.y + h)) && !w.contains(CGPoint(x: a.x, y: a.y + h))
   }
   func bounceWalls() {
-    guard let s = screenFrames.first(where: { $0.contains(CGPoint(x: pos.x, y: max(pos.y, $0.minY + 1))) }) ?? screenFrames.first(where: { pos.x >= $0.minX && pos.x <= $0.maxX }) else { return }
+    guard let s = screenFrames.first(where: { $0.contains(CGPoint(x: pos.x, y: max(pos.y, $0.minY + 1))) }) ?? screenFrames.first(where: { pos.x >= $0.minX && pos.x <= $0.maxX })
+      ?? screenFrames.min(by: { max($0.minX - pos.x, pos.x - $0.maxX) < max($1.minX - pos.x, pos.x - $1.maxX) }) else { return }   // Past every screen (a throw on a dropped frame, or its monitor went away): back in at the nearest one. It fell out of sight for 2 s and came back in the middle of the floor
     if screenFrames.contains(where: { $0 != s && $0.contains(CGPoint(x: pos.x + (vel.dx > 0 ? halfW : -halfW), y: pos.y + 4)) }) { return }   // Crossing to the adjacent screen
     if pos.x < s.minX + halfW { if vel.dx < -600, chatty > 0, showing == nil, now - lastChat > 1.2 { say(line(.bonk, ctx), now) }; pos.x = s.minX + halfW; vel.dx = abs(vel.dx) * 0.6 }
     if pos.x > s.maxX - halfW { if vel.dx > 600, chatty > 0, showing == nil, now - lastChat > 1.2 { say(line(.bonk, ctx), now) }; pos.x = s.maxX - halfW; vel.dx = -abs(vel.dx) * 0.6 }
@@ -2560,7 +2604,7 @@ final class Pet: NSObject, NSMenuDelegate {
   func installWhenIdle() {
     guard availableUpdate != nil, !updating, UD.bool(forKey: "autoUpdate") else { idleWaitSince = 0; return }   // turned off while waiting: drop the pending install
     if idleWaitSince == 0 { idleWaitSince = Date().timeIntervalSince1970 }
-    if !updateQuiet, Date().timeIntervalSince1970 - idleWaitSince < Pet.INSTALL_WAIT {
+    if snoozed || !updateQuiet && Date().timeIntervalSince1970 - idleWaitSince < Pet.INSTALL_WAIT {   // (hidden for a while: the relaunch would bring it back)
       DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.installWhenIdle() }; return
     }
     idleWaitSince = 0
@@ -2620,7 +2664,7 @@ final class Pet: NSObject, NSMenuDelegate {
   @objc func setChatty(_ it: NSMenuItem) {
     guard let v = it.representedObject as? Int else { return }
     chatty = v; UD.set(v, forKey: "chatty"); syncTails()
-    if v == 0 { chatUntil = 0; chatWin.orderOut(nil) }
+    if v == 0 { chatUntil = 0; chatQueue = []; chatWin.orderOut(nil) }
   }
   @objc func setFontFamily(_ it: NSMenuItem) {
     guard let v = it.representedObject as? Int else { return }

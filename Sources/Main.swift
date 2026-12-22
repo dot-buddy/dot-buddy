@@ -513,6 +513,9 @@ struct Main {
       if let img = ctx.makeImage() { writePNG(img, a[2]) }
       return
     }
+    if a.count >= 2 && a[1].hasPrefix("--") {                                     // A typo or a missing argument used to start a second pet
+      FileHandle.standardError.write((T("모르는 옵션이거나 값이 빠졌어요: ", "Unknown option or missing argument: ") + a[1] + "\n").data(using: .utf8)!); exit(2)
+    }
     let app = PetApp.shared
     let d = AppDelegate()
     app.delegate = d
