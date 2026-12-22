@@ -79,6 +79,7 @@ final class Pet: NSObject, NSMenuDelegate {
   let layer = Layer.desktop                                                       // Always on the desktop level (the menu's 'show position' option was removed; bring-to-front on notification is separate)
   let frontOnAlert = false                                                       // Does not come to the front on notification (menu option removed)
   var scene = Scene()
+  var handover: Handover?, startledHat = 0.0                                    // Changing characters (Handover.swift)
   var visit = Visit()                                                           // Saying hello to another app's character (Visit.swift)
   var scale = CGFloat(UD.integer(forKey: "scale") == 0 ? 3 : UD.integer(forKey: "scale"))
   var acked: Set<String> = []
@@ -462,7 +463,7 @@ final class Pet: NSObject, NSMenuDelegate {
   func onBanner() {
     let t = now
     if away || screenLocked { missedBanners += 1; return }
-    guard floor != nil, !uninterruptible, !visit.active else { return }
+    guard floor != nil, !uninterruptible, !visit.active, handover == nil else { return }
     standLook = 1; act = .react(Bool.random() ? .star : nil, t, 1.0); startleUntil = t + 0.5
     if chatty > 0, showing == nil, t - lastChat > 3 { say(any(T(["띵동~ 알림!", "뭔가 왔어요!", "알림 왔다!", "저기 봐요, 알림!", "누가 찾나 봐요"], ["Ding dong! A ping!", "Something came in!", "Ooh, a notification!", "Look, a notification!", "Someone's looking for you"])), t) }
   }
@@ -919,7 +920,7 @@ final class Pet: NSObject, NSMenuDelegate {
     lastScrCheck = t
     let m = NSEvent.mouseLocation, ms = screenFrames.firstIndex { $0.contains(m) } ?? -1
     if ms != mouseScr { mouseScr = ms; mouseScrSince = t }
-    guard !calling, !visit.active, !screenLocked, t >= graceUntil, ms >= 0, screenIdx(pos) != ms, t - mouseScrSince > 12, t > nextMigrate, floor != nil, !uninterruptible, mood != .sleep || act.isAwake else { return }
+    guard !calling, !visit.active, handover == nil, !screenLocked, t >= graceUntil, ms >= 0, screenIdx(pos) != ms, t - mouseScrSince > 12, t > nextMigrate, floor != nil, !uninterruptible, mood != .sleep || act.isAwake else { return }
     nextMigrate = t + 30
     let cands = floors.filter { screenIdx(CGPoint(x: $0.mid, y: $0.y + 1)) == ms && !$0.id.hasSuffix(":x") }
     if let g = cands.min(by: { hypot($0.mid - m.x, ($0.y - m.y) * 0.6) < hypot($1.mid - m.x, ($1.y - m.y) * 0.6) }) { dive(to: g); migrating = true }
@@ -1080,13 +1081,14 @@ final class Pet: NSObject, NSMenuDelegate {
   func tickBody() {
     let t = now
     if t < snoozeUntil {                                                            // Hidden for a while (menu): keep everything out of sight, wake rarely
+      endHandover()
       for w in [window, noticeWin, chatWin, badgeWin] as [NSWindow?] where w?.isVisible == true { w?.orderOut(nil) }
       schedule(min(5, max(0.5, snoozeUntil - t))); return
     }
     if snoozed { snoozed = false; window.orderFrontRegardless(); applyLevel(); cheerUntil = t + 1.5; say(T("나 왔어!", "I'm back!"), t) }
     if menuOpen { lastTick = t; schedule(0.25); return }                            // Menu open: the timer still fires while it tracks; stand still (no following the cursor onto the menu, no new moods)
     if resting {                                                                    // Locked or displays asleep: no drawing, no window scans; sessions still arrive by file events, with the slow backup poll
-      stepAway(t)
+      endHandover(); stepAway(t)
       if t - lastPoll > 30 { poll() }
       lastTick = t; schedule(5); return
     }
@@ -1147,8 +1149,9 @@ final class Pet: NSObject, NSMenuDelegate {
     }
     stepCall(t)
     followScreen(t)
-    if !visit.active { stepFrontJump(t) }
+    if !visit.active, handover == nil { stepFrontJump(t) }
     stepVisit(t)
+    stepHandover(t, dt)
     profile("away") { stepAway(t) }
     let swA = DispatchTime.now().uptimeNanoseconds
     switch act {
@@ -1423,7 +1426,7 @@ final class Pet: NSObject, NSMenuDelegate {
     default: fps = (t < cheerUntil || showing != nil || chatUntil > t || t - gestT0 < 1.2) ? 12 : 5   // Laptop tapping has a 0.2 second beat, so 5
     }
     // Dense while moving a window, while the mouse moves nearby, or while petting (so no gesture is missed)
-    schedule(t < rideUntil || rideOff != .zero ? 1.0 / 60 : 1 / (t < rideUntil || t < pettedUntil || (mouseNear && t - mouseStill < 1) || chatTyping ? max(fps, 24) : (floor?.owner.hasPrefix("w") == true && NSEvent.pressedMouseButtons & 1 != 0 ? max(fps, 24) : fps)))   // While typing, letters appear evenly. On a window, dense only while the mouse is pressed (the global monitor wakes it the moment of the press)
+    schedule(t < rideUntil || rideOff != .zero || handover != nil ? 1.0 / 60 : 1 / (t < rideUntil || t < pettedUntil || (mouseNear && t - mouseStill < 1) || chatTyping ? max(fps, 24) : (floor?.owner.hasPrefix("w") == true && NSEvent.pressedMouseButtons & 1 != 0 ? max(fps, 24) : fps)))   // While typing, letters appear evenly. On a window, dense only while the mouse is pressed (the global monitor wakes it the moment of the press)
     profile("hover") { hover() }
   }
   var sweaty: Bool {
@@ -1683,7 +1686,7 @@ final class Pet: NSObject, NSMenuDelegate {
         if t - petStart > 2.5, chatty > 0, showing == nil, t - lastChat > 20 { say(line(.petted, ctx), t) }
       }
     } else { strokes.removeAll(); strokeDir = 0; strokeX = m.x }
-    if visit.active { return }                                                      // Busy saying hello
+    if visit.active || handover != nil { return }                                                      // Busy saying hello
     switch act { case .stand, .hum, .cheer, .walk: break; default: return }
     if let f = floor, t > nextFollow, t > pettedUntil + 3, mood != .sleep, t - mouseStill < 0.4, m.y > pos.y - 30, m.y < pos.y + 160,
        abs(m.x - pos.x) > 90, abs(m.x - pos.x) < 420, m.x > f.x0, m.x < f.x1 {                // If the cursor moves on the same floor, follow it
@@ -1897,6 +1900,7 @@ final class Pet: NSObject, NSMenuDelegate {
     if t < bonkUntil { p.eyes = .dizzy; p.squash = 2; p.shake = Int(t / 0.06) % 2 == 0 ? -1 : 1; p.sparkle = 1 - (bonkUntil - t) / 0.45 }   // Thud!
     if showing != nil || chatUntil > t { p.bubble = .none }
     if chatUntil > t { p.talk = Int(t / 0.16) % 2 == 0 }
+    if let q = handoverPose(t) { return q }
     if let sp = chara.sprite, !sp.motions.isEmpty { pickMotion(&p, sp, t) }
     return p
   }
@@ -1934,7 +1938,11 @@ final class Pet: NSObject, NSMenuDelegate {
     }
     if p.talk { want.append("talk") }
     if p.eyes == .closed { want.append("blink") }
-    want.append("idle")
+    setMotion(&p, chara, want, t, prog)
+  }
+  /// The first of these motions the character has (or their fallbacks, then idle)
+  func setMotion(_ p: inout Pose, _ ch: Chara, _ want: [String], _ t: Double, _ prog: Double? = nil) {
+    guard let sp = ch.sprite, !sp.motions.isEmpty else { return }
     var name = "idle"
     outer: for w in want { for c in [w] + (MOTION_FALLBACK[w] ?? []) where sp.motions[c] != nil { name = c; break outer } }
     guard let m = sp.motions[name] else { p.motion = ""; return }
@@ -2721,16 +2729,14 @@ final class Pet: NSObject, NSMenuDelegate {
     let c = CommunityWindow { [weak self] id, name in
       guard let self else { return }
       ALL_CHARAS = mergeCharas(loadCustomCharas())
-      self.chara = findChara(id); UD.set(id, forKey: "chara"); self.lastKey = ""; self.resize(); self.cheerUntil = self.now + 1.2
-      self.say(T("\(name) 왔어!", "\(name) is here!"), self.now)
+      self.become(findChara(id), saying: T("\(name) 왔어!", "\(name) is here!"))
     }
     c.onClose = { [weak self] in self?.community = nil }
     c.onRemoved = { [weak self] id, name in                                         // If it was the one on screen, the first character takes over
       guard let self else { return }
       ALL_CHARAS = mergeCharas(loadCustomCharas())
       guard self.chara.id == id else { return }
-      self.chara = findChara(CHARAS[0].id); UD.set(self.chara.id, forKey: "chara"); self.lastKey = ""; self.resize(); self.cheerUntil = self.now + 1.2
-      self.say(T("\(name) 잘 가~", "Bye, \(name)~"), self.now)
+      self.become(findChara(CHARAS[0].id), saying: T("\(name) 잘 가~", "Bye, \(name)~"))
     }
     community = c; c.show()
   }
@@ -2750,8 +2756,7 @@ final class Pet: NSObject, NSMenuDelegate {
         switch r {
         case .success(let (id, name)):
           ALL_CHARAS = mergeCharas(loadCustomCharas())
-          self.chara = findChara(id); UD.set(id, forKey: "chara"); self.lastKey = ""; self.resize(); self.cheerUntil = self.now + 1.2
-          self.say(T("\(name) 왔어!", "\(name) is here!"), self.now)
+          self.become(findChara(id), saying: T("\(name) 왔어!", "\(name) is here!"))
         case .failure(let e): self.say(describe(e), self.now)
         }
       }
@@ -2759,7 +2764,7 @@ final class Pet: NSObject, NSMenuDelegate {
   }
   @objc func setChara(_ it: NSMenuItem) {
     guard let id = it.representedObject as? String, let c = ALL_CHARAS.first(where: { $0.id == id }) else { return }
-    chara = c; UD.set(id, forKey: "chara"); cheerUntil = now + 1.2; lastKey = ""; resize()
+    become(c)
   }
   @objc func setScale(_ it: NSMenuItem) {
     guard let v = it.representedObject as? Int else { return }

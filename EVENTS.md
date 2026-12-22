@@ -15,6 +15,7 @@ Accessories are on unless you turn them off: right-click the pet → **Turn Off 
 - A Santa hat all through December, until the 26th.
 - For one minute in every five, a little snow falls around the pet while it's on the ground.
 - Christmas lines all month, and special ones on Christmas Eve and Christmas Day.
+- Change the character, and the Santa hat flies over to the new one.
 
 ### Launch party · November 26, 2026 – February 25, 2027
 
