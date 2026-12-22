@@ -90,10 +90,10 @@ extension Pet {
     case .look:
       guard mood != .ask, let here = floor, let f = visitFloor(here.rect) else { endVisit(); return false }
       floors.removeAll { $0.id == f.id }; floors.insert(f, at: 0)
-      let drop = Double(abs(here.y - f.y)), x = f.mid
+      let x = f.mid, way = Double(hypot(x - pos.x, here.y - f.y))
       visit.step = .down; standLook = visit.side
-      actUntil = t + 0.08 + 0.4 + drop / 1500 + 0.9
-      edgeHop(to: CGPoint(x: x, y: f.y), then: .stand, floor: f.id, dur: 0.4 + drop / 1500, peak: 24)
+      actUntil = t + 0.08 + 0.4 + way / 1500 + 0.9
+      edgeHop(to: CGPoint(x: x, y: f.y), then: .stand, floor: f.id, dur: 0.4 + way / 1500, peak: 24, far: true)
       return true
     case .here:
       guard mood != .ask else { endVisit(); leaveVisit(); return true }
@@ -115,7 +115,8 @@ extension Pet {
     guard let here = floor else { act = .fall; return }
     let tops = floors.filter { $0.owner == here.owner && !$0.id.hasSuffix(":x") }, x = here.rect.minX + visit.backX
     if let top = tops.min(by: { abs(min(max(x, $0.x0), $0.x1) - x) < abs(min(max(x, $1.x0), $1.x1) - x) }) {
-      edgeHop(to: CGPoint(x: min(max(x, top.x0 + halfW), top.x1 - halfW), y: top.y), then: .react(.hop, now, 0.5), floor: top.id, dur: 0.4 + Double(abs(top.y - here.y)) / 1500, peak: 24)
+      let p = CGPoint(x: min(max(x, top.x0 + halfW), top.x1 - halfW), y: top.y)
+      edgeHop(to: p, then: .react(.hop, now, 0.5), floor: top.id, dur: 0.4 + Double(hypot(p.x - pos.x, p.y - pos.y)) / 1500, peak: 24, far: true)
     } else if let to = nearMe(floors.filter { !$0.id.hasSuffix(":x") }).min(by: { dist($0) < dist($1) }) { dive(to: to) } else { act = .fall }
   }
 }

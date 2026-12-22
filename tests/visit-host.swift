@@ -8,7 +8,8 @@ let chara = CommandLine.arguments.dropFirst(2).first ?? "pip"
 NSApplication.shared.setActivationPolicy(.accessory)
 let at = Int(ProcessInfo.processInfo.environment["VISIT_SCREEN"] ?? "") ?? 0           // which display, 0 = the main one
 let s = NSScreen.screens[min(max(at, 0), NSScreen.screens.count - 1)].visibleFrame
-let w = NSWindow(contentRect: NSRect(x: s.midX - 210, y: s.midY - 260, width: 420, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
+// Wide, so the pet (put on the middle of the top) has a long way to its friend: 0.3.62 gave up on every visit farther than about 100 pt
+let w = NSWindow(contentRect: NSRect(x: s.midX - 450, y: s.midY - 260, width: 900, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
 w.title = "Visit test"
 let dot = NSView(frame: NSRect(x: 30, y: 60, width: 30, height: 30)); dot.wantsLayer = true; dot.layer?.backgroundColor = NSColor.systemBlue.cgColor
 w.contentView!.addSubview(dot)
