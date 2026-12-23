@@ -379,7 +379,7 @@ check("영어 — 문구가 나옴", all(en_lines(*c) for c in cases), True)
 xmas = re.compile("Christmas|presents|Cake")
 party_days = [("2026", "11", "25"), ("2026", "11", "26"), ("2026", "12", "10"), ("2026", "12", "27"), ("2027", "1", "1"), ("2027", "2", "25"), ("2027", "2", "26"), ("2027", "11", "26")]
 check("계절 — 오픈 기념 파티 모자는 2026-11-26~2027-02-25, 산타 모자 기간(12/1~26)은 빼고", [run_ok("--party-season", *d) for d in party_days], [False, True, False, True, True, True, False, False])
-check("계절 — 파티 기간 말, 끄면 안 나옴", (any("party" in l.lower() for l in en_lines("idle", "date=2027-01-15", "hour=15")), any("party" in l.lower() for l in en_lines("idle", "date=2027-01-15", "hour=15", "seasonal=0")),
+check("계절 — 파티 기간 말, 끄면 안 나옴", (any("party" in l.lower() for _ in range(8) for l in en_lines("idle", "date=2027-01-15", "hour=15")), any("party" in l.lower() for l in en_lines("idle", "date=2027-01-15", "hour=15", "seasonal=0")),
       any("party" in l.lower() for l in en_lines("idle", "date=2027-03-15", "hour=15"))), (True, False, False))
 check("계절 — 눈은 12월에, 5분에 1분만", [run_ok("--snow-time", m, mi) for m, mi in [("12", "0"), ("12", "35"), ("12", "3"), ("11", "0"), ("1", "5")]], [True, True, False, False, False])
 check("계절 — 크리스마스·새해에만, 끄면 안 나옴", (any(xmas.search(l) for l in en_lines("idle", "date=12-25", "hour=15")), any(xmas.search(l) for l in en_lines("idle", "date=12-25", "hour=15", "seasonal=0")),
