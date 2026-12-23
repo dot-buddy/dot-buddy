@@ -8,9 +8,9 @@
 
 <p align="center"><b>앱</b> · <a href="https://github.com/dot-buddy/characters/blob/main/README.ko.md">캐릭터</a> · <a href="https://dot-buddy.github.io/characters/ko/">갤러리</a> · <a href="https://dot-buddy.github.io/pipden/ko/">터미널 pipden</a></p>
 
-<!-- 맨 위 GIF 는 실제 화면 녹화, 나머지는 앱이 직접 그려요(README.md 맨 위 주석 참고) -->
+<!-- demo.gif 는 실제 화면 녹화, 나머지는 앱의 도트 그림으로 그렸어요(README.md 맨 위 주석 참고) -->
 <p align="center">
-  <img src="docs/media/demo.gif" alt="실제 바탕화면에서: 세션이 일하는 동안 터미널 창 위에서 노트북을 두드리다가, 다른 창을 보는 사이 끝났다고 알려 주고, 말풍선을 누르면 그 터미널 탭으로 돌아가는 도트 친구" width="720">
+  <img src="docs/media/handover.gif" alt="산타 모자를 쓴 핍이 창 위에서 노트북으로 일하는데, 옆에서 순록이 쏙 올라와 하이파이브를 하고, 핍은 창에서 뛰어내리고, 산타 모자가 날아와 순록 머리에 얹혀요" width="720">
 </p>
 
 **코딩 에이전트가 일하는지, 끝났는지, 나를 기다리는지 알려 주는 macOS 바탕화면 도트 펫이에요.**
@@ -27,7 +27,7 @@
 ## 무엇에 반응하나요
 
 <p align="center">
-  <img src="docs/media/hero.ko.gif" alt="창 위를 걷다가 노트북으로 일하고, 세션이 끝났다·질문이 있다고 알려 주는 도트 친구" width="720">
+  <img src="docs/media/demo.gif" alt="실제 바탕화면에서: 세션이 일하는 동안 터미널 창 위에서 노트북을 두드리다가, 다른 창을 보는 사이 끝났다고 알려 주고, 말풍선을 누르면 그 터미널 탭으로 돌아가는 도트 친구" width="720">
 </p>
 
 펫 한 마리가 모든 세션 중 가장 급한 상태를 보여 줘요.

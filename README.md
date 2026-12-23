@@ -9,13 +9,14 @@
 <p align="center"><b>App</b> · <a href="https://github.com/dot-buddy/characters">Characters</a> · <a href="https://dot-buddy.github.io/characters/">Gallery</a> · <a href="https://dot-buddy.github.io/pipden/">pipden, our terminal</a></p>
 
 <!--
+docs/media/handover.gif is the Christmas version of "Changing shifts", drawn offscreen with the app's own sprites (after December 26: one without the hat).
 docs/media/demo.gif is a real screen recording (one English take, used by both READMEs; macOS screencapture, then ffmpeg to GIF).
 The rest is drawn by the app itself: `bin/DotBuddy --demo-gif docs/media/hero.gif hero`
-(DOTBUDDY_LANG=ko for hero.ko.gif) and `--demo-gif docs/media/characters.gif characters`.
+(DOTBUDDY_LANG=ko for hero.ko.gif; both are on the organization page) and `--demo-gif docs/media/characters.gif characters`.
 EVENTS.md: `--demo-gif docs/media/event-santa.gif event:santa` and `event:party` (run with an empty DOTBUDDY_CHARAS so only the built-ins draw).
 -->
 <p align="center">
-  <img src="docs/media/demo.gif" alt="On a real desktop: the pet types on a laptop on top of a terminal window while the session works, says the session is done when you switch to another window, and clicking the bubble brings back that exact terminal tab" width="720">
+  <img src="docs/media/handover.gif" alt="Pip in a Santa hat works on a laptop on top of a window. Reindeer pops up beside it, they high-five, Pip jumps off the window, and the hat flies over and lands on Reindeer" width="720">
 </p>
 
 **A pixel desktop pet for macOS that tells you when your coding agents are working, done, or waiting on you.**
@@ -32,7 +33,7 @@ Dot Buddy lives on your desktop, walks along window edges and widgets, and watch
 ## What it reacts to
 
 <p align="center">
-  <img src="docs/media/hero.gif" alt="Dot Buddy walks along a window, works on a laptop while the agent runs, then announces a finished session and a question" width="720">
+  <img src="docs/media/demo.gif" alt="On a real desktop: the pet types on a laptop on top of a terminal window while the session works, says the session is done when you switch to another window, and clicking the bubble brings back that exact terminal tab" width="720">
 </p>
 
 One pet shows the most urgent state across all sessions.
