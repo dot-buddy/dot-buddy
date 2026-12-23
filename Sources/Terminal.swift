@@ -7,7 +7,7 @@ import ServiceManagement
 // Clicking a notification goes to the terminal the session is running in. Order:
 //   (1) the "open" command in tools.json (per tool, or "*" for all) — the user can attach any terminal
 //   (2) find the app that launched the session process (walking up the parents; if that fails, the 'responsible app' macOS knows) and pick its tab
-//       — cmux, WezTerm and kitty (CLI), Terminal, iTerm2 and Ghostty (AppleScript, found by tty). An app with no way to pick a tab is only brought to the front
+//       — cmux, pipden, WezTerm and kitty (CLI), Terminal, iTerm2 and Ghostty (AppleScript, found by tty). An app with no way to pick a tab is only brought to the front
 //       — inside tmux, the pane is picked with tmux first, then the terminal tab that shows that tmux session
 // Reads the tty and parents with libproc, without any external program (does not spawn ps).
 /// Run one external command — killed after timeout seconds if it hangs (so a stuck cmux or osascript cannot stop the notification from ever showing)
@@ -71,6 +71,7 @@ let TAB_PICKERS: [String: (NSRunningApplication, String) -> Bool] = [
                                              "if tty of s is item 1 of argv then", "select w", "select t", "select s", "return \"ok\"", "end if", "end repeat", "end repeat", "end repeat", "end tell"], tty) },
   "com.github.wez.wezterm": { app, tty in weztermFocus(app, tty: tty) },
   "net.kovidgoyal.kitty": { app, tty in kittyFocus(app, tty: tty) },
+  "io.github.doldoldol21.pipden": { app, tty in pipdenFocus(app, tty: tty) },
   "com.mitchellh.ghostty": { _, tty in osa(["tell application id \"com.mitchellh.ghostty\"", "repeat with t in terminals",                 // Ghostty 1.4+ (AppleScript); focus selects the tab too
                                              "if tty of t is item 1 of argv then", "focus t", "return \"ok\"", "end if", "end repeat", "end tell"], tty) },
 ]
@@ -82,6 +83,34 @@ func weztermFocus(_ app: NSRunningApplication, tty: String) -> Bool {
         let d = run(cli, ["cli", "list", "--format", "json"]), let panes = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]],
         let id = panes.first(where: { sameTTY($0["tty_name"] as? String ?? "", tty) })?["pane_id"] as? Int else { return false }
   return run(cli, ["cli", "activate-pane", "--pane-id", "\(id)"]) != nil
+}
+/// pipden: every program started in a tab carries that tab's id, and select-tab switches to it. With only the shell left (macOS hides the environment
+/// of its own programs) pass the tty instead, which older versions ignore
+func pipdenFocus(_ app: NSRunningApplication, tty: String) -> Bool {
+  guard let cli = app.bundleURL?.appendingPathComponent("Contents/Helpers/pipden").path, FileManager.default.isExecutableFile(atPath: cli) else { return false }
+  return run(cli, ["select-tab"] + (pipdenTab(tty).map { ["--surface", $0] } ?? ["--tty", (tty as NSString).lastPathComponent])) != nil
+}
+func pipdenTab(_ tty: String) -> String? { ttyPids(tty).lazy.compactMap { envValue($0, "PIPDEN_TAB_ID") }.first { UUID(uuidString: $0) != nil } }
+/// Processes on a terminal, oldest first
+func ttyPids(_ tty: String) -> [Int32] {
+  var st = stat(); guard stat(tty, &st) == 0 else { return [] }
+  let dev = UInt32(bitPattern: st.st_rdev), w = MemoryLayout<Int32>.stride
+  let n = proc_listpids(UInt32(PROC_TTY_ONLY), dev, nil, 0); guard n > 0 else { return [] }
+  var pids = [Int32](repeating: 0, count: Int(n) / w + 8)
+  let got = proc_listpids(UInt32(PROC_TTY_ONLY), dev, &pids, Int32(pids.count * w))
+  return pids.prefix(Int(max(0, got)) / w).compactMap { p in procInfo(p).map { (p, $0.pbi_start_tvsec, $0.pbi_start_tvusec) } }.sorted { ($0.1, $0.2) < ($1.1, $1.2) }.map(\.0)
+}
+/// One variable from the environment a process was started with — nil if it has none or macOS does not show it
+func envValue(_ pid: Int32, _ name: String) -> String? {
+  var mib = [CTL_KERN, KERN_PROCARGS2, pid], n = 0
+  guard sysctl(&mib, 3, nil, &n, nil, 0) == 0, n > 4 else { return nil }
+  var b = [UInt8](repeating: 0, count: n)
+  guard sysctl(&mib, 3, &b, &n, nil, 0) == 0, n > 4 else { return nil }
+  let argc = Int(b.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })          // argc, program path, padding, argc arguments, then the environment
+  let parts = b[4..<n].split(separator: 0, omittingEmptySubsequences: false)
+  guard let first = parts.dropFirst().firstIndex(where: { !$0.isEmpty }) else { return nil }
+  let key = Array((name + "=").utf8)
+  return parts.dropFirst(first + max(0, argc)).first { $0.starts(with: key) }.map { String(decoding: $0.dropFirst(key.count), as: UTF8.self) }
 }
 /// kitty: with `allow_remote_control` and `listen_on unix:…` in kitty.conf, kitty listens on a unix socket. Find it among kitty's open files,
 /// list the windows over it, and focus the one whose shell is on that tty. Without remote control there is no socket, so false

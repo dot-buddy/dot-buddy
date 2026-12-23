@@ -58,6 +58,7 @@ Clicking the pet marks everything as seen. A finished session keeps its "done" s
   | Terminal | Goes to |
   |---|---|
   | [cmux](https://github.com/manaflow-ai/cmux) | The exact tab (via the cmux CLI) |
+  | [pipden](https://github.com/dot-buddy/pipden) | The exact tab (via the pipden CLI) |
   | Terminal | The exact tab (AppleScript, asks for Automation permission once) |
   | iTerm2 | The exact session (AppleScript, asks for Automation permission once) |
   | [Ghostty](https://ghostty.org) 1.4+ | The exact tab or split (AppleScript, asks for Automation permission once) |

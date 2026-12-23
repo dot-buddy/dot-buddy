@@ -52,6 +52,7 @@
   | 터미널 | 가는 곳 |
   |---|---|
   | [cmux](https://github.com/manaflow-ai/cmux) | 그 탭까지(cmux CLI) |
+  | [pipden](https://github.com/dot-buddy/pipden) | 그 탭까지(pipden CLI) |
   | 터미널(Terminal) | 그 탭까지(AppleScript, 처음 한 번 자동화 권한을 물어요) |
   | iTerm2 | 그 세션까지(AppleScript, 처음 한 번 자동화 권한을 물어요) |
   | [Ghostty](https://ghostty.org) 1.4 이상 | 그 탭·분할 창까지(AppleScript, 처음 한 번 자동화 권한을 물어요) |

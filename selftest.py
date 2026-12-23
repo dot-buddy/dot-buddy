@@ -246,6 +246,21 @@ if TMUX:
         w = json.loads(subprocess.run([BIN, "--where", rows[3]], capture_output=True, text=True, timeout=10, env=env).stdout)
         check("가는 곳 — tmux pane", (w["tmux"], w["tty"]), (rows[4], rows[5]))
         subprocess.run([TMUX, "kill-server"], env=env, capture_output=True, timeout=10)
+# pipden: the tab id is read from the environment of the programs on that terminal, not from their arguments
+def on_tty(tab):
+    import pty
+    env = {k: v for k, v in os.environ.items() if k != "PIPDEN_TAB_ID"} | ({"PIPDEN_TAB_ID": tab} if tab else {})
+    child, fd = pty.fork()
+    if child == 0:
+        os.execve(sys.executable, ["python3", "-c", "import time; print('up', flush=True); time.sleep(30)", "", "PIPDEN_TAB_ID=00000000-0000-0000-0000-000000000000"], env)
+    os.read(fd, 100)                                                       # it is running once it prints
+    got = where(child)["pipden"]
+    os.kill(child, 9); os.waitpid(child, 0); os.close(fd)
+    return got
+TAB = "9A42CB88-F96E-4A22-BE77-20B2249F215E"
+check("가는 곳 — pipden 탭", on_tty(TAB), TAB)
+check("가는 곳 — pipden 밖", on_tty(None), "")
+check("가는 곳 — 탭 번호가 아닌 값", on_tty("--help"), "")
 # gesture signals from other agents: unknown names are refused (valid names would reach the real app, so they are not sent here)
 check("몸짓 신호 — 모르는 이름 거절", subprocess.run([BIN, "--signal", "event", "dance"], capture_output=True, timeout=10).returncode, 2)
 check("몸짓 신호 — 빈 이름 거절", subprocess.run([BIN, "--signal", "event"], capture_output=True, timeout=10).returncode, 2)
