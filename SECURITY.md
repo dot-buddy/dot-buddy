@@ -31,6 +31,8 @@ Neither path runs commands. Local processes running as you are already trusted a
 
 **Automation permission.** To focus a tab in Terminal or iTerm2, Dot Buddy sends AppleScript to that app, and macOS asks you for permission the first time.
 
+**Keyboard.** To play along with your typing, Dot Buddy reads the system's count of key presses (`CGEventSource.counterForEventType`), which carries no key codes and needs no permission. It does not install an event tap or a keyboard monitor, and it ignores the count while secure input is on (password fields). **Play Along While I Type** in the menu turns it off.
+
 **Community characters.** **More Characters…** reads `packs/index.json` from [dot-buddy/characters](https://github.com/dot-buddy/characters) on raw.githubusercontent.com (versions before 0.3.17 read a folder in this repo that has since been removed; update to get the list back). Installing a pack downloads only the files the index lists for it, each limited to `chara.json` or a `<motion>.png` name and 256 KB, checks every file's size and SHA-256 against the index, writes them to a new folder inside the character folder, and keeps the pack only if the normal loader reads it. A pack never replaces a folder you created yourself. Packs are reviewed before they're merged, but they are not signed: the trust is "whatever is on `main`". A way to make an install write outside the character folder, or to get code to run from a pack, is a vulnerability.
 
 ## Release builds

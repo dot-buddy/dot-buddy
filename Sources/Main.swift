@@ -500,13 +500,18 @@ struct Main {
       p = Pose(); p.shake = 1; p.icon = 2; poses.append(p)                                      // question mark
       p = Pose(); p.party = true; poses.append(p)                                               // launch party hat
       p = Pose(); p.party = true; p.look = -1; p.laptop = 1; poses.append(p)                    // party hat, facing left, working
+      for toy in Toy.allCases {                                                                 // playing along with typing: a beat, then both hands up at the end
+        p = Pose(); p.eyes = .happy; p.jam = JamPose(toy: toy, key: 4, left: false, hit: true, spark: toy == .drum ? 1 : 0); poses.append(p)
+        p = Pose(); p.eyes = .happy; p.jam = JamPose(toy: toy, both: true, up: true); poses.append(p)
+      }
       let charas = CHARAS + loadCustomCharas()
       let S = 6, W = CW * S * poses.count, H = CH * S * charas.count
       guard let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
       ctx.setFillColor(CGColor(red: 0.62, green: 0.74, blue: 0.55, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
       ctx.interpolationQuality = .none
       for (r, c) in charas.enumerated() {
-        for (k, ps) in poses.enumerated() {
+        for (k, var ps) in poses.enumerated() {
+          if ps.jam != nil { ps.lift = jamStep(c) + (ps.jam!.hit ? 1 : 0) }
           if let img = draw(c, ps).image() { ctx.draw(img, in: CGRect(x: k * CW * S, y: H - (r + 1) * CH * S, width: CW * S, height: CH * S)) }
         }
       }

@@ -58,6 +58,7 @@ enum Act {
   var isAwake: Bool { if case .sleep = self { return false }; if case .yawn = self { return false }; return true }
   case stand, walk(CGFloat), fall, jump(CGPoint, CGPoint, Double, Double), drag, work, sleep, cheer, react(React?, Double, Double)
   case roll(CGFloat), hum                                   // Roll, stand and hum
+  case jam                                                  // Play along with your typing (Jam.swift)
   case walkTo(CGFloat, String), climb(String, CGFloat)      // Go next to a widget, then climb its side (facing direction)
   case slide(CGFloat), peek(CGFloat), sitEdge(CGFloat)      // Slide down the side, look down from the edge, sit on the edge and swing legs
   case hang(String, CGFloat)                                 // Hang from a window or widget corner (owner, side)
@@ -80,6 +81,8 @@ final class Pet: NSObject, NSMenuDelegate {
   let frontOnAlert = false                                                       // Does not come to the front on notification (menu option removed)
   var scene = Scene()
   var handover: Handover?, startledHat = 0.0                                    // Changing characters (Handover.swift)
+  var jam: Jam?, lastToy: Toy?, jamRest = 0.0, jamAsked = false                 // Playing along with your typing (Jam.swift)
+  var keysSeen: UInt32?, keyTimes: [Double] = [], lastKeyAt = -9.0
   var visit = Visit()                                                           // Saying hello to another app's character (Visit.swift)
   var scale = CGFloat(UD.integer(forKey: "scale") == 0 ? 3 : UD.integer(forKey: "scale"))
   var acked: Set<String> = []
@@ -595,7 +598,7 @@ final class Pet: NSObject, NSMenuDelegate {
   var graceUntil = 0.0, graceID = "", occlScanAt = 0.0, graceScanned = false
   func coverGrace(_ o: Floor) -> Bool {
     guard o.kind == .window, !screenLocked, now - spaceChangedAt > 2, now - landUntil > 1, scene.walls.contains(o.rect) else { graceUntil = 0; return false }   // Just landed on a spot that turns out covered: nothing to wait for, get out now (it stayed hidden 3.6s, 2026-11-26)   // Only if the window itself is still there unmoved (moved, closed or minimized are handled elsewhere)
-    switch act { case .stand, .walk, .work, .cheer, .hum, .sleep, .react, .roll, .follow, .yawn, .stretch, .sitEdge, .peek, .stroll: break; default: return false }
+    switch act { case .stand, .walk, .work, .cheer, .hum, .jam, .sleep, .react, .roll, .follow, .yawn, .stretch, .sitEdge, .peek, .stroll: break; default: return false }
     if graceUntil == 0 || graceID != o.id {                                          // A new cover (an expired wait on this same floor stays expired until it is seen again)
       graceUntil = now + Pet.COVER_WAIT; graceID = o.id; graceScanned = false
       if case .sleep = act {} else if case .work = act {} else { act = .stand; actUntil = graceUntil + 0.6 }   // Hold still (walking off a floor it can't see looked odd when it came back)
@@ -615,7 +618,7 @@ final class Pet: NSObject, NSMenuDelegate {
   /// A window that came to the front covered the pet: move to be visible. If that window's top edge is reachable, climb up (and set the level above that window),
   /// otherwise hop sideways to a visible spot on the same floor. Returns false if neither works (it trots instead)
   func coverEscape(from n: Floor?) -> Bool {
-    switch act { case .stand, .walk, .work, .cheer, .hum, .sleep, .react, .roll, .follow, .yawn, .stretch, .sitEdge, .peek, .stroll: break; default: return false }
+    switch act { case .stand, .walk, .work, .cheer, .hum, .jam, .sleep, .react, .roll, .follow, .yawn, .stretch, .sitEdge, .peek, .stroll: break; default: return false }
     let body = CGPoint(x: pos.x, y: pos.y + 7 * scale)
     // A back window was clicked, came forward and covered it: choose a jump mostly by the nearest of up (top edge of the covering window), sideways (visible side of the same floor) and down (visible lower floor)
     var opts: [(Double, () -> Bool)] = []
@@ -1152,6 +1155,7 @@ final class Pet: NSObject, NSMenuDelegate {
     if !visit.active, handover == nil { stepFrontJump(t) }
     stepVisit(t)
     stepHandover(t, dt)
+    stepJam(t)
     profile("away") { stepAway(t) }
     let swA = DispatchTime.now().uptimeNanoseconds
     switch act {
@@ -1384,7 +1388,7 @@ final class Pet: NSObject, NSMenuDelegate {
       } else { pos.y = ny; if pos.y <= slideStop { act = .fall } }
     case .peek, .sitEdge, .hum, .cheer:
       if floor == nil { act = .fall } else if t > actUntil { if !visit.active, case .peek(let d) = act { act = .walk(-d); actUntil = t + .random(in: 1.5...3) } else { decide() } }
-    case .work, .stand:
+    case .work, .stand, .jam:
       if floor == nil { act = .fall } else if t > actUntil { standLook = 0; decide() }
     case .yawn:
       if floor == nil { act = .fall } else if t > actUntil { if mood == .sleep { act = .sleep } else { decide() } }
@@ -1421,6 +1425,7 @@ final class Pet: NSObject, NSMenuDelegate {
     case .walk, .roll, .walkTo, .sneak, .stalk, .follow, .walkOff, .stroll: fps = 60      // Moving across the screen: at 24 a step showed on a 120 Hz display; 60 cost no measurable CPU (2 min each, 2.7 vs 3.3%, 2026-12-11)
     case .climb, .descend: fps = t < climbRestUntil ? 6 : 24
     case .react, .cheer, .hum, .sitEdge, .hang, .peek, .yawn, .stretch: fps = 12
+    case .jam: fps = jamBusy ? 20 : 10                                        // One frame down, one up, at a fast typist's ten keys a second
     case .sleep: fps = t < cheerUntil || chatUntil > t ? 12 : 3              // z rises slowly, so 3 is enough
     case .stand where !(t < cheerUntil || showing != nil || chatUntil > t || t - gestT0 < 1.2): fps = 4
     default: fps = (t < cheerUntil || showing != nil || chatUntil > t || t - gestT0 < 1.2) ? 12 : 5   // Laptop tapping has a 0.2 second beat, so 5
@@ -1788,6 +1793,7 @@ final class Pet: NSObject, NSMenuDelegate {
       }
     case .stand: p.squash = Int(t / 1.3) % 2; if standLook != 0 { p.look = standLook }
     case let .roll(dir): p.rot = Int(t / 0.08) % 4 * (dir > 0 ? 1 : 3); p.eyes = .happy; p.feet = 3
+    case .jam: break                                                               // jamPose, below
     case .hum: p.eyes = .happy; p.notes = (t / 1.6).truncatingRemainder(dividingBy: 1); p.shake = Int(t / 0.4) % 2 == 0 ? -1 : 0; p.lift = Int(t / 0.4) % 2
     case let .walkTo(x, _):
       let ph = Int(t * 6) % 2; p.feet = ph + 1; p.lift = ph; p.look = x > pos.x ? 1 : -1
@@ -1901,6 +1907,7 @@ final class Pet: NSObject, NSMenuDelegate {
     if showing != nil || chatUntil > t { p.bubble = .none }
     if chatUntil > t { p.talk = Int(t / 0.16) % 2 == 0 }
     if let q = handoverPose(t) { return q }
+    jamPose(&p, t)
     if let sp = chara.sprite, !sp.motions.isEmpty { pickMotion(&p, sp, t) }
     return p
   }
@@ -1920,6 +1927,7 @@ final class Pet: NSObject, NSMenuDelegate {
     case .stretch: want.append("stretch"); prog = 1 - (actUntil - t) / 1.0
     case .cheer: want.append(mood == .ask ? "ask" : "cheer")
     case .hum: want.append("hum")
+    case .jam: if p.eyes == .wide { want.append("startle") } else if p.eyes == .happy { want.append("happy") }
     case let .jump(_, _, t0, dur): if t < t0 { want.append("crouch") } else { want.append(pounceBoost > 0 ? "pounce" : "jump"); prog = max(0, (t - t0) / dur) }
     case .fall, .slide: want.append("fall")
     case .drag: want.append("drag")
@@ -2452,6 +2460,8 @@ final class Pet: NSObject, NSMenuDelegate {
     snd.target = self; snd.state = soundOn ? .on : .off; menu.addItem(snd)
     let emo = NSMenuItem(title: T("말풍선 이모지", "Emoji in Bubbles"), action: #selector(toggleEmoji), keyEquivalent: "")
     emo.target = self; emo.state = emojiOn ? .on : .off; menu.addItem(emo)
+    let jm = NSMenuItem(title: T("타자 칠 때 같이 연주하기", "Play Along While I Type"), action: #selector(toggleJam), keyEquivalent: "")
+    jm.target = self; jm.state = JAM_ON ? .on : .off; menu.addItem(jm)
     menu.addItem(.separator())
     if let u = availableUpdate, BUILD_KIND == "release" {
       let it = NSMenuItem(title: T("업데이트 \(u.version) 설치", "Install Update \(u.version)"), action: #selector(installUpdateNow), keyEquivalent: ""); it.target = self; menu.addItem(it)
@@ -2515,6 +2525,7 @@ final class Pet: NSObject, NSMenuDelegate {
     NSSound(named: ask ? "Tink" : "Glass")?.play()
   }
   @objc func toggleEmoji() { UD.set(!emojiOn, forKey: "emoji") }
+  @objc func toggleJam() { UD.set(!JAM_ON, forKey: "jam") }
   @objc func toggleSound() { UD.set(!soundOn, forKey: "sound"); lastSound = -99; chime(ask: false) }   // turning it on plays it once so you hear what it sounds like
   // ---------- Finished today (shown at the top of the menu) ----------
   var today: Double { Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 }

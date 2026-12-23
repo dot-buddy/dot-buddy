@@ -137,6 +137,7 @@ struct Pose: Hashable {
   var party = false                                  // Launch party hat (see partySeason)
   var snow = -1.0                                    // Seasonal: snowflakes drifting down, 0 to 1 cycle (December, see snowTime)
   var fx = 0, fxK = 0.0                              // Character effect: 1 error, 2 done; fxK is progress 0 to 1
+  var jam: JamPose? = nil                            // Playing along with your typing (Jam.swift)
   var icon = 0, iconBob = 0                          // Icon above the head: 1 light bulb (flash of insight), 2 question mark (head tilt)
 }
 
@@ -321,6 +322,8 @@ func draw(_ ch: Chara, _ p: Pose) -> Canvas {
       cv.rect(cx + 5, GY - 7 + (1 - a), 2, 2, ch.body); cv.set(cx + 6, GY - 7 + (1 - a), ch.line)
     }
   }
+
+  if let j = p.jam { drawJam(&cv, ch, j) }
 
   // Speech bubble (for the preview image; the app draws it with noticeImage, in the same shape and dot size as the bubble)
   if p.bubble != .none && CANVAS_BUBBLE {
