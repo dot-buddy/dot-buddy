@@ -15,7 +15,7 @@ struct Jam {
   let toy: Toy, t0: Double, until: Double, tune: [Int]
   var hits: [(t: Double, n: Int)] = [], count = 0, last = 0.0, flew = 0.0, coda = 0.0
 }
-let JAM_ODDS = 0.5                                                                   // Each time you start typing; after playing it rests a minute or two, so it stays a surprise
+let JAM_ODDS = 0.5                                                                   // Each time you start typing, and every 15 s while you keep going; after playing it rests a minute or two, so it stays a surprise
 var JAM_ON: Bool { UD.object(forKey: "jam") == nil || UD.bool(forKey: "jam") }
 /// Six bars are do re mi fa sol la, just enough for these two
 private let TWINKLE = [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0, 4, 4, 3, 3, 2, 2, 1, 4, 4, 3, 3, 2, 2, 1, 0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0]
@@ -91,23 +91,23 @@ extension Pet {
   private var freeToJam: Bool {
     guard JAM_ON, floor != nil, mood != .ask, !calling, showing == nil, !visit.active, handover == nil, !away, !screenLocked, graceUntil == 0, rideOff == .zero,
           window.occlusionState.contains(.visible), coveredPoints() < 2, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
-    switch act { case .stand, .walk, .stroll, .hum: return true; default: return false }
+    switch act { case .stand, .walk, .stroll, .walkTo, .walkOff, .hum, .cheer, .work: return true; default: return false }   // While agents run it is nearly always at the laptop or cheering
   }
   /// Every tick: how many keys since the last one
   func stepJam(_ t: Double) {
     let n = typedKeys(), d = keysSeen.map { Int(n &- $0) } ?? 0; keysSeen = n
     let typed = d > 0 && !IsSecureEventInputEnabled()                                // Not in a password field: the beat would show how long it is
     if typed {
-      if t - lastKeyAt > 4 { jamAsked = false }
+      if t - lastKeyAt > 4 { jamRoll = 0 }
       lastKeyAt = t; keyTimes += Array(repeating: t, count: min(d, 3))
     }
     keyTimes.removeAll { t - $0 > 3 }
     guard case .jam = act, var j = jam else {
-      jam = nil
-      if typed, t > jamRest, !jamAsked, keyTimes.count >= 6, t - keyTimes[0] > 0.6, freeToJam { jamAsked = true; if Double.random(in: 0..<1) < JAM_ODDS { startJam(t) } }
+      if jam != nil { endJam(t) }                                                    // Something else took over
+      if typed, t > jamRest, t > jamRoll, keyTimes.count >= 6, t - keyTimes[0] > 0.6, freeToJam { jamRoll = t + 15; if Double.random(in: 0..<1) < JAM_ODDS { startJam(t) } }
       return
     }
-    if showing != nil || calling || mood == .ask || !JAM_ON { jam = nil; act = .stand; actUntil = t + 0.5; return }
+    if showing != nil || calling || mood == .ask || !JAM_ON { endJam(t); act = .stand; actUntil = t + 0.5; return }
     actUntil = t + 5
     if typed, j.coda == 0, t - j.t0 > IN + RISE {
       j.last = t; j.count += 1
@@ -116,12 +116,13 @@ extension Pet {
     j.hits.removeAll { t - $0.t > 0.95 }
     if j.coda == 0, t - max(j.last, j.t0) > HOLD || t > j.until { j.coda = t }
     if j.coda > 0, t - j.coda > CODA + OUT {
-      jam = nil; jamRest = t + .random(in: 60...150); act = .react(.wave, t, 0.9)
+      endJam(t); act = .react(.wave, t, 0.9)
       if chatty >= 2, t - lastChat > 20, Double.random(in: 0..<1) < 0.35 { say(any(T(["한 곡 끝~", "박자 딱 맞았죠?", "타자 소리 좋다!", "앙코르는 다음에~", "손이 빠르시네요!"], ["And that's the song~", "We kept good time!", "Love that typing beat!", "Encore next time~", "You type fast!"])), t) }
       return
     }
     jam = j
   }
+  private func endJam(_ t: Double) { jam = nil; jamRest = t + .random(in: 60...150) }
   func startJam(_ t: Double) {
     let toy = Toy.allCases.filter { $0 != lastToy }.randomElement()!; lastToy = toy
     jam = Jam(toy: toy, t0: t, until: t + .random(in: 20...40), tune: santaOn ? JINGLE : TWINKLE)

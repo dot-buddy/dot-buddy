@@ -81,7 +81,7 @@ final class Pet: NSObject, NSMenuDelegate {
   let frontOnAlert = false                                                       // Does not come to the front on notification (menu option removed)
   var scene = Scene()
   var handover: Handover?, startledHat = 0.0                                    // Changing characters (Handover.swift)
-  var jam: Jam?, lastToy: Toy?, jamRest = 0.0, jamAsked = false                 // Playing along with your typing (Jam.swift)
+  var jam: Jam?, lastToy: Toy?, jamRest = 0.0, jamRoll = 0.0                    // Playing along with your typing (Jam.swift)
   var keysSeen: UInt32?, keyTimes: [Double] = [], lastKeyAt = -9.0
   var visit = Visit()                                                           // Saying hello to another app's character (Visit.swift)
   var scale = CGFloat(UD.integer(forKey: "scale") == 0 ? 3 : UD.integer(forKey: "scale"))
@@ -467,7 +467,7 @@ final class Pet: NSObject, NSMenuDelegate {
     let t = now
     if away || screenLocked { missedBanners += 1; return }
     guard floor != nil, !uninterruptible, !visit.active, handover == nil else { return }
-    standLook = 1; act = .react(Bool.random() ? .star : nil, t, 1.0); startleUntil = t + 0.5
+    if jam == nil { standLook = 1; act = .react(Bool.random() ? .star : nil, t, 1.0) }; startleUntil = t + 0.5
     if chatty > 0, showing == nil, t - lastChat > 3 { say(any(T(["띵동~ 알림!", "뭔가 왔어요!", "알림 왔다!", "저기 봐요, 알림!", "누가 찾나 봐요"], ["Ding dong! A ping!", "Something came in!", "Ooh, a notification!", "Look, a notification!", "Someone's looking for you"])), t) }
   }
   /// Signal handling: say (speak), done (completion notice), ask (question notice), work (working, 60 seconds or until work off), cheer, poke
@@ -522,7 +522,7 @@ final class Pet: NSObject, NSMenuDelegate {
     let m = baseMood()
     if m != mood {
       let old = mood; mood = m; nextGoal = nil
-      if !uninterruptible {                                                         // If moving, it decides on its own after finishing
+      if !uninterruptible, jam == nil || m == .ask || m == .sleep {                 // If moving, it decides on its own after finishing; a song too (sending a prompt starts the agent, and that cut it off)
         if m == .sleep, floor != nil { act = .yawn; actUntil = now + 1.6 }
         else if old == .sleep, floor != nil { act = .stretch; actUntil = now + 1.0 }
         else { decide() }
@@ -865,7 +865,7 @@ final class Pet: NSObject, NSMenuDelegate {
   var lastFront = 0, frontJump: (Int, Double)?, nextFrontJump = 0.0
   func stepFrontJump(_ t: Double) {
     guard let (num, at) = frontJump, t >= at, t >= graceUntil else { return }
-    let busy: Bool = { switch act { case .walkOff, .walkTo: return false; default: return uninterruptible } }()   // If walking (going to step down or to climb), stop and go
+    let busy: Bool = { switch act { case .walkOff, .walkTo: return false; case .jam: return true; default: return uninterruptible } }()   // If walking (going to step down or to climb), stop and go
     if floor == nil || busy { if t > at + 4 { frontJump = nil }; return }   // Go after the current action (jump, stepping down) finishes; wait up to 4 seconds
     frontJump = nil
     guard t > nextFrontJump, !calling, mood != .sleep, !screenLocked, Double.random(in: 0...1) < 0.6 else { return }
@@ -923,7 +923,7 @@ final class Pet: NSObject, NSMenuDelegate {
     lastScrCheck = t
     let m = NSEvent.mouseLocation, ms = screenFrames.firstIndex { $0.contains(m) } ?? -1
     if ms != mouseScr { mouseScr = ms; mouseScrSince = t }
-    guard !calling, !visit.active, handover == nil, !screenLocked, t >= graceUntil, ms >= 0, screenIdx(pos) != ms, t - mouseScrSince > 12, t > nextMigrate, floor != nil, !uninterruptible, mood != .sleep || act.isAwake else { return }
+    guard !calling, !visit.active, handover == nil, jam == nil, !screenLocked, t >= graceUntil, ms >= 0, screenIdx(pos) != ms, t - mouseScrSince > 12, t > nextMigrate, floor != nil, !uninterruptible, mood != .sleep || act.isAwake else { return }
     nextMigrate = t + 30
     let cands = floors.filter { screenIdx(CGPoint(x: $0.mid, y: $0.y + 1)) == ms && !$0.id.hasSuffix(":x") }
     if let g = cands.min(by: { hypot($0.mid - m.x, ($0.y - m.y) * 0.6) < hypot($1.mid - m.x, ($1.y - m.y) * 0.6) }) { dive(to: g); migrating = true }
@@ -1655,7 +1655,7 @@ final class Pet: NSObject, NSMenuDelegate {
       lastHourSaid = hh
       let hEn = hourName(hh)                                                       // In English, "3 PM" or "noon"
       say(any(T(["땡! \(hourName(hh))예요", "\(hourName(hh)) 정각!", "벌써 \(hourName(hh))!", "\(hourName(hh))이에요~ 쉬엄쉬엄"], ["Ding! It's \(hEn)!", "\(hEn) on the dot!", "It's \(hEn) already!", "It's \(hEn). Take it easy~"])), t)
-      if floor != nil, !uninterruptible { act = .react(.hop, t, 0.7) }
+      if floor != nil, !uninterruptible, jam == nil { act = .react(.hop, t, 0.7) }
     }
     let wasAway = away
     if idle > 300 { away = true; welcomeDue = false }
