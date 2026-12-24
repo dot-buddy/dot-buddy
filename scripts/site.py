@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the project page (GitHub Pages) from README.md and README.ko.md, and the events page from EVENTS.md and EVENTS.ko.md.
+"""Build the project page (GitHub Pages) from README.md and README.ko.md, the events page from EVENTS.md and EVENTS.ko.md, and the guides from docs/guides/.
 
     python3 scripts/site.py [out_dir]      # default _site
 
@@ -8,7 +8,7 @@ Links to other files in the repo go to github.com; images in docs/media/ are cop
 The repo dot-buddy/dot-buddy.github.io looks for changes every hour and runs this, so the page never needs editing by hand.
 A Google Search Console verification file (docs/site/google*.html) is copied to the site root. Standard library only; GITHUB_TOKEN or GH_TOKEN is used when set (otherwise anonymous).
 """
-import html, json, os, re, shutil, sys, urllib.request
+import html, json, os, posixpath, re, shutil, sys, urllib.request
 from datetime import date
 from pathlib import Path
 
@@ -20,6 +20,8 @@ PAGES = [  # (source, output dir relative to the site, lang, title)
     ("README.ko.md", "ko/", "ko", "도트 친구 (Dot Buddy): 코딩 에이전트를 지켜보는 macOS 도트 데스크톱 펫"),
     ("EVENTS.md", "events/", "en", "Events · Dot Buddy"),
     ("EVENTS.ko.md", "ko/events/", "ko", "이벤트 · 도트 친구"),
+    ("docs/guides/claude-code-notifications.md", "claude-code-notifications/", "en", "How to get Claude Code notifications on a Mac"),
+    ("docs/guides/claude-code-notifications.ko.md", "ko/claude-code-notifications/", "ko", "Claude Code 알림 받는 법 (맥): 끝났을 때, 기다릴 때"),
 ]
 SUB = {src: sub for src, sub, _, _ in PAGES}
 # The same page in the other language: README.md ↔ README.ko.md, EVENTS.md ↔ EVENTS.ko.md
@@ -47,8 +49,8 @@ def slug(text: str, seen: dict) -> str:
     return s if n == 0 else f"{s}-{n}"
 
 
-def fix(body: str, prefix: str) -> str:
-    """prefix is the way back to the site root from this page ("" or "../")."""
+def fix(body: str, prefix: str, src: str) -> str:
+    """prefix is the way back to the site root from this page ("" or "../"); links are relative to src, the page's file in the repo."""
     seen: dict = {}
     body = re.sub(r"<(h[1-6])([^>]*)>(.*?)</\1>",
                   lambda m: f'<{m[1]}{m[2]} id="{slug(m[3], seen)}">{m[3]}</{m[1]}>', body, flags=re.S)
@@ -63,6 +65,7 @@ def fix(body: str, prefix: str) -> str:
             return m[0]
         path, _, frag = u.partition("#")
         frag = "#" + frag if frag else ""
+        path = posixpath.normpath(posixpath.join(posixpath.dirname(src), path)) + ("/" if path.endswith("/") else "")
         if path in SUB:
             return f'{attr}="{prefix}{SUB[path]}{frag}"'
         if path.startswith("docs/media/"):
@@ -137,7 +140,7 @@ footer {{ max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; border-top:
 <main>
 {body}
 </main>
-<footer>{foot} <a href="https://github.com/{REPO}">github.com/{REPO}</a></footer>
+<footer><a href="{prefix}{guide}">{guide_label}</a><br>{foot} <a href="https://github.com/{REPO}">github.com/{REPO}</a></footer>
 <script src="{prefix}docs/media/walker/walker.js" defer></script>
 </body>
 </html>
@@ -156,7 +159,7 @@ def main():
         md = (ROOT / src).read_text()
         md = re.sub(r"<!--.*?-->", "", md, flags=re.S)               # notes for maintainers stay out of the page
         prefix = "../" * sub.count("/")
-        body = fix(render(md), prefix)
+        body = fix(render(md), prefix, src)
         lead = re.search(r"<p[^>]*><strong>(.*?)</strong></p>", body, re.S)
         desc = html.escape(html.unescape(re.sub(r"<[^>]+>", "", lead[1])).strip()) if lead else title
         ko = lang == "ko"
@@ -169,6 +172,8 @@ def main():
             en_sub=twin if ko else sub, ko_sub=sub if ko else twin,
             events="ko/events/" if ko else "events/", events_label="이벤트" if ko else "Events",
             download="내려받기" if ko else "Download",
+            guide="ko/claude-code-notifications/" if ko else "claude-code-notifications/",
+            guide_label="Claude Code 알림 받는 법" if ko else "How to get Claude Code notifications on a Mac",
             foot=f"이 페이지는 {src} 에서 자동으로 만들어져요." if ko else f"This page is built from {src} automatically.")
         (out / sub).mkdir(parents=True, exist_ok=True)
         (out / sub / "index.html").write_text(page)
