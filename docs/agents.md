@@ -311,7 +311,7 @@ Give each agent its own name, bubble colors and lines in `~/Library/Application 
 }
 ```
 
-All keys are listed in the README under [Configuration](../README.md#configuration).
+All keys are listed in the README under [Configuration](settings.md).
 
 ## Sources
 

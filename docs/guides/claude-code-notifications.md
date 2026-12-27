@@ -86,7 +86,7 @@ With three or four sessions the notifications pile up, and clicking one doesn't 
 ![Dot Buddy types on a laptop on top of a terminal window while a session works, says when it is done, and a click on the bubble goes back to that terminal tab](../media/demo.gif)
 
 - When a session finishes or asks something, a bubble shows **the session's name**.
-- Click the bubble to go to **that terminal tab**. This works in Terminal, iTerm2, Ghostty, WezTerm, kitty, cmux and pipden. For other apps, such as VS Code, it brings the app to the front. A few terminals ask for a permission or a setting first ([the list](../../README.md#features)).
+- Click the bubble to go to **that terminal tab**. This works in Terminal, iTerm2, Ghostty, WezTerm, kitty, cmux and pipden. For other apps, such as VS Code, it brings the app to the front. A few terminals ask for a permission or a setting first ([the list](../terminals.md)).
 - If a question goes unanswered for 45 seconds, the pet walks over to your cursor.
 - No hooks needed. It only reads the session files Claude Code already writes.
 
