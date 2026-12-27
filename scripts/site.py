@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the project page (GitHub Pages) from README.md and README.ko.md, the events page from EVENTS.md and EVENTS.ko.md, and the guides from docs/guides/.
+"""Build the project page (GitHub Pages) from README.md and README.ko.md, the events page from EVENTS.md and EVENTS.ko.md, the guides from docs/guides/, and the drawing page from docs/site/draw.html.
 
     python3 scripts/site.py [out_dir]      # default _site
 
@@ -22,6 +22,10 @@ PAGES = [  # (source, output dir relative to the site, lang, title)
     ("EVENTS.ko.md", "ko/events/", "ko", "이벤트 · 도트 친구"),
     ("docs/guides/claude-code-notifications.md", "claude-code-notifications/", "en", "How to get Claude Code notifications on a Mac"),
     ("docs/guides/claude-code-notifications.ko.md", "ko/claude-code-notifications/", "ko", "Claude Code 알림 받는 법 (맥): 끝났을 때, 기다릴 때"),
+]
+DRAW = [  # docs/site/draw.html holds both languages; <html lang> picks one
+    ("draw/", "en", "Draw a buddy · Dot Buddy", "Color a few squares, or start from a GitHub username, and watch your buddy walk. Free, no sign-up."),
+    ("ko/draw/", "ko", "내 버디 그리기 · 도트 친구", "칸을 색칠하거나 GitHub 아이디를 넣으면 버디가 걸어 다녀요. 가입 없이 무료예요."),
 ]
 SUB = {src: sub for src, sub, _, _ in PAGES}
 # The same page in the other language: README.md ↔ README.ko.md, EVENTS.md ↔ EVENTS.ko.md
@@ -160,8 +164,8 @@ def main():
         md = re.sub(r"<!--.*?-->", "", md, flags=re.S)               # notes for maintainers stay out of the page
         prefix = "../" * sub.count("/")
         body = fix(render(md), prefix, src)
-        lead = re.search(r"<p[^>]*><strong>(.*?)</strong></p>", body, re.S)
-        desc = html.escape(html.unescape(re.sub(r"<[^>]+>", "", lead[1])).strip()) if lead else title
+        lead = re.search(r"<p[^>]*><(strong|b)>(.*?)</\1></p>", body, re.S)
+        desc = html.escape(html.unescape(re.sub(r"<[^>]+>", "", lead[2])).strip()) if lead else title
         ko = lang == "ko"
         twin = SUB[TWIN[src]]
         page = TEMPLATE.format(
@@ -178,11 +182,20 @@ def main():
         (out / sub).mkdir(parents=True, exist_ok=True)
         (out / sub / "index.html").write_text(page)
     shutil.copytree(ROOT / "docs/media", out / "docs/media")
+    draw = (ROOT / "docs/site/draw.html").read_text()
+    for sub, lang, title, desc in DRAW:
+        head = "\n".join([f"<title>{title}</title>", f'<meta name="description" content="{desc}">', f'<link rel="canonical" href="{SITE}{sub}">',
+                          *(f'<link rel="alternate" hreflang="{h}" href="{SITE}{s}">' for h, s in (("en", DRAW[0][0]), ("ko", DRAW[1][0]), ("x-default", DRAW[0][0]))),
+                          f'<link rel="icon" href="{"../" * sub.count("/")}docs/media/icon.png">', '<meta property="og:type" content="website">', f'<meta property="og:title" content="{title}">',
+                          f'<meta property="og:description" content="{desc}">', f'<meta property="og:url" content="{SITE}{sub}">',
+                          f'<meta property="og:image" content="{SITE}docs/media/social-preview.png">', '<meta name="twitter:card" content="summary_large_image">'])
+        (out / sub).mkdir(parents=True, exist_ok=True)
+        (out / sub / "index.html").write_text(re.sub(r"<!-- head:.*?-->", lambda _: head, draw, count=1).replace('<html lang="en">', f'<html lang="{lang}">', 1))
     for f in (ROOT / "docs/site").glob("google*.html") if (ROOT / "docs/site").is_dir() else []:
         shutil.copy(f, out / f.name)
     today = date.today().isoformat()
     (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-                                     + "".join(f"  <url><loc>{SITE}{sub}</loc><lastmod>{today}</lastmod></url>\n" for _, sub, _, _ in PAGES)
+                                     + "".join(f"  <url><loc>{SITE}{sub}</loc><lastmod>{today}</lastmod></url>\n" for sub in [p[1] for p in PAGES] + [d[0] for d in DRAW])
                                      + "</urlset>\n")
     print(f"site: {out}")
 

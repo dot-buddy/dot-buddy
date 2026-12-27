@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- head: scripts/site.py puts the title, description and links to the other language here -->
+<style>
+:root { --bg: #fbfaf7; --fg: #1f2328; --muted: #59636e; --line: #d8dee4; --card: #ffffff; --navy: #1f3554; --accent: #df5b1a; --cell: #ece8de; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111316; --fg: #e6e8eb; --muted: #9aa4ae; --line: #30363d; --card: #1b1f24; --accent: #f08a50; --cell: #2a2f36; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Noto Sans KR", sans-serif; }
+html:lang(ko) body { word-break: keep-all; }
+header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+header a { color: var(--fg); font-size: 14px; } header .name { font-weight: 700; font-size: 16px; text-decoration: none; margin-right: auto; }
+main { max-width: 1020px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 4px 0; } .lead { margin: 0 0 18px; color: var(--muted); }
+.work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+canvas { display: block; width: 100%; image-rendering: pixelated; }
+#pad { touch-action: none; cursor: crosshair; background: var(--card); border: 2px solid var(--navy); }
+@media (prefers-color-scheme: dark) { #pad { border-color: #6d87ab; } }
+#show { border: 0; cursor: pointer; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; align-items: center; }
+button, .btn { font: inherit; font-size: 14px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+button[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+button:disabled { opacity: .45; cursor: default; }
+button.go { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+@media (prefers-color-scheme: dark) { button.go { background: #8fd0ff; border-color: #8fd0ff; color: #10203a; } }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; }
+.pal button { min-height: 36px; padding: 0; border-radius: 4px; border: 1px solid rgb(0 0 0 / .25); }
+.pal button[aria-pressed="true"] { outline: 3px solid var(--fg); outline-offset: -1px; box-shadow: inset 0 0 0 2px #fff; }
+.pal label { position: relative; min-height: 36px; border: 1px dashed var(--muted); border-radius: 4px; display: grid; place-items: center; font-size: 20px; line-height: 1; cursor: pointer; }
+.pal input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.start button { padding: 4px 8px; } .start canvas { width: 40px; height: 36px; }
+#name, #login { font: inherit; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); width: 11em; max-width: 100%; }
+.gh { margin: 0; } .gh label { font-size: 15px; margin-right: 4px; } #ghSaid:empty { display: none; } #ghSaid { color: var(--fg); } .work { margin-top: 14px; }
+.note { font-size: 14px; color: var(--muted); margin: 6px 0; } #said { min-height: 1.6em; color: var(--fg); }
+.got { padding: 10px 14px; margin: 0 0 16px; border: 1px solid var(--line); background: var(--card); border-radius: 6px; } .got[hidden] { display: none; }
+h2 { font-size: 18px; margin: 22px 0 6px; }
+@media (max-width: 760px) { .work { display: flex; flex-direction: column; align-items: stretch; gap: 0; } .see, .do { display: contents; } .see > * { order: 3; } .do > * { order: 2; } #show { order: 0; margin-bottom: 12px; } .share { order: 1; margin-top: 0; } #said { order: 1; } h1 { font-size: 25px; } .lead { margin-bottom: 10px; } }
+</style>
+</head>
+<body>
+<header><a class="name" href="../" data-t="brand"></a><a id="other"></a><a href="https://dot-buddy.github.io/characters/" id="gallery" data-t="gallery"></a></header>
+<main>
+<h1 data-t="h1"></h1>
+<p class="lead" data-t="lead"></p>
+<p class="got" id="got" hidden></p>
+<form class="row gh" id="gh"><label for="login" data-t="ghLabel"></label><input id="login" maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="octocat"><button class="go" data-t="ghGo"></button></form>
+<p class="note" id="ghSaid" role="status"></p>
+<div class="work">
+  <section class="do">
+    <canvas id="pad" width="704" height="704" role="img" tabindex="0"></canvas>
+    <div class="row" role="group" id="tools">
+      <button data-tool="pen" data-t="pen"></button><button data-tool="erase" data-t="erase"></button><button data-tool="fill" data-t="fill"></button>
+      <button id="mirror" data-t="mirror"></button><button id="face" data-t="face"></button><button id="undo" data-t="undo"></button><button id="clear" data-t="clear"></button>
+    </div>
+    <div class="pal" id="pal" role="group"></div>
+    <h2 data-t="startH"></h2>
+    <div class="row start" id="start"></div>
+  </section>
+  <section class="see">
+    <canvas id="show" width="480" height="320" role="img"></canvas>
+    <div class="row share"><input id="name" maxlength="16" autocomplete="off"><button class="go" id="link" data-t="link"></button><button id="gif" data-t="gif"></button><button id="pfp" data-t="pfp"></button></div>
+    <p class="note" id="said" role="status"></p>
+    <h2 data-t="macH"></h2>
+    <p class="note" data-t="mac"></p>
+    <div class="row"><button id="png" data-t="png"></button><a class="btn" id="app" data-t="app"></a></div>
+    <p class="note" data-t="priv"></p>
+  </section>
+</div>
+</main>
+<script>
+(() => {
+'use strict';
+const KO = document.documentElement.lang === 'ko', $ = id => document.getElementById(id);
+const T = KO ? { brand: '도트 친구', gallery: '캐릭터', h1: '내 버디 그리기', lead: '칸을 색칠하면 바로 걸어 다녀요.', pen: '그리기', erase: '지우기', fill: '채우기', mirror: '양쪽 똑같이', face: '얼굴 붙이기', undo: '되돌리기', clear: '모두 지우기',
+  startH: '여기서 시작해도 돼요', link: '링크 복사', gif: 'GIF 저장', pfp: '프로필 사진 저장', ghLabel: 'GitHub 아이디로 만들기', ghGo: '만들기', ghWait: '찾는 중이에요…', ghNone: '그런 아이디를 못 찾았어요.', ghBusy: 'GitHub가 지금은 더 못 알려 준대요. 한 시간 안에 다시 돼요.', ghNet: 'GitHub에 연결하지 못했어요.', ghDone: n => `${n}의 기본 프로필 무늬예요. 원래 있던 무늬에 얼굴만 붙였어요.`, png: 'PNG 저장', macH: '맥에 데려가기', mac: 'PNG를 저장해서 바탕화면의 도트 친구 위에 끌어 놓으면 이 모습으로 살아요. Claude Code가 끝나면 알려 주고요.', app: '도트 친구 받기',
+  priv: '그림은 이 기기에만 저장돼요. 링크에는 그림이 통째로 들어 있어서 서버로 보내는 게 없어요. GitHub 아이디를 넣을 때만 그 아이디를 GitHub에 물어봐요.', name: '이름', copied: '링크를 복사했어요. 받은 사람도 바로 볼 수 있어요.', copyFail: '복사가 막혀 있어요. 주소창의 주소를 복사해 주세요.', making: 'GIF를 만드는 중이에요…', saved: '저장했어요.',
+  empty: '먼저 몇 칸 칠해 주세요.', got: n => n ? `«${n}»를 만났어요! 고쳐 그려도 받은 링크는 그대로예요.` : '친구가 그린 버디예요! 고쳐 그려도 받은 링크는 그대로예요.', pad: '그림 칸 22×22. 화살표로 옮기고 스페이스로 칠해요', show: '그린 버디가 창 위를 걸어 다니는 미리보기. 누르면 뛰어요', color: '색', own: '다른 색 고르기', blank: '빈 칸', other: 'English', tools: '도구' }
+: { brand: 'Dot Buddy', gallery: 'Characters', h1: 'Draw a buddy', lead: 'Color a few squares and it starts walking.', pen: 'Draw', erase: 'Erase', fill: 'Fill', mirror: 'Mirror', face: 'Add a face', undo: 'Undo', clear: 'Clear',
+  startH: 'Or start from one of these', link: 'Copy link', gif: 'Save GIF', pfp: 'Save profile picture', ghLabel: 'Start from a GitHub username', ghGo: 'Make it', ghWait: 'Looking it up…', ghNone: 'No account by that name.', ghBusy: 'GitHub won’t answer more questions for now. Try again within the hour.', ghNet: 'Couldn’t reach GitHub.', ghDone: n => `This is the default picture GitHub made for ${n}, with a face.`, png: 'Save PNG', macH: 'Take it to your Mac', mac: 'Save the PNG and drop it on Dot Buddy. It moves onto your desktop and tells you when Claude Code is done.', app: 'Get Dot Buddy',
+  priv: 'Your drawing stays on this device. The link itself holds the whole picture, so nothing is sent to a server. Only when you enter a GitHub username, your browser asks GitHub about it.', name: 'Name', copied: 'Link copied. Anyone who opens it sees your buddy.', copyFail: 'Copying is blocked here. Copy the address from the address bar instead.', making: 'Making the GIF…', saved: 'Saved.',
+  empty: 'Color a few squares first.', got: n => n ? `Meet “${n}”! You can draw over it; the link you got stays the same.` : 'A friend drew this buddy! You can draw over it; the link you got stays the same.', pad: 'Drawing grid, 22 by 22. Arrow keys move, Space colors', show: 'Your buddy walking on a window. Click to make it jump', color: 'Color', own: 'Pick another color', blank: 'Blank', other: '한국어', tools: 'Tools' };
+document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
+$('name').placeholder = T.name; $('name').setAttribute('aria-label', T.name); $('pad').setAttribute('aria-label', T.pad); $('show').setAttribute('aria-label', T.show); $('tools').setAttribute('aria-label', T.tools); $('pal').setAttribute('aria-label', T.color);
+$('other').textContent = T.other; $('other').href = KO ? '../../draw/' : '../ko/draw/'; $('gallery').href += KO ? 'ko/' : ''; $('app').href = '../'; $('app').removeAttribute('role');
+
+const W = 22, H = 22, N = W * H, STARTERS = {"pip":{"w":18,"h":19,"pal":["1f3554","d4efff","8fd0ff","5fa8e0","ffffff","1d1411","f1958a","4a86c0"],"rows":[".......AAAAA......",".....AABBBBBAA....","...AABBBBCCCCCAA..","..ABBBBCCCCCCCCCA.","..ABBCCCCCCCCCCCA.",".ABBCCCCCCCCCCCCDA",".ABBCCCCEFCCEFCCDA",".ABCCCCCFFCCFFCCDA",".ABCCCCCFFCCFFCCDA","AABCCCGGCCFCFCGGDA","AABCCCCCCCCFCCCAAA","AABCCCCCCCCCCCCACA","..ADCCCCCCCCCDDAAA","..ADDDCCCCCDDDDDA.","...AADDDDDDDDDAA..",".....AADDDDDAA....",".....AAAAAAAAA....","....AHHHA.AHHHA...",".....AAA...AAA...."],"en":"Pip","ko":"핍"},"ghost":{"w":19,"h":19,"pal":["3b2f5c","ffffff","f6f3ff","d7cff0","1d1411","f4a6c4"],"rows":[".........A.........",".....AAAABAAAA.....","....ABBBBBBCBBA....","...ABBBCCCCCCCCA...","..ABBBCCCCCCCCCCA..",".ABBBCCCCCCCCCCCDA.",".ABBCCCCCCCCCCCCCA.",".ABCCCCBECCBECCCCA.",".ABCCCCEECCEECCCCDA",".ABCCCCEECCEECCCCDA",".ABCCFFCCECECFFCCDA","AABCCCCCCCECCCCCCDA","AABCCCCCCCCCCCCCAAA","AABCCCCCCCCCCCCCACA",".ABCCCCDDCCCCDDCAAA",".ABDCCDDDDCCDDDDCDA",".AAADDDDAADDDDAADDA",".A..ADDA..ADDA..ADA",".....AA....AA....AA"],"en":"Ghost","ko":"유령"},"snowman":{"w":17,"h":20,"pal":["2c3a4f","ffffff","f7fbff","1d1411","cfdcec","f28c28","f1958a","ef7f6a","d9534f","8a5a3b"],"rows":[".......AAA.......","....AAABBBAAA....","...ABBBBBCCCBA...","...ABBCCCCCCCA...","..ABBCBDCCBDCEA..","..ABBCDDFFDDCEA..","..ABCCDDCCDDEEA..","..ABGGCCDCDCGGA..","...ACCCCCDCCEA...","...ACCCCCCCCCA...","...ABCCCCCCCCA...","AAHIIHIIHIIHIIHI.","AABBBCCCCCCCCIAAA","ABBCCCCCCCCCCIAJA","ABBCCCCCACCCCIAAA","ABCCCCCCCCCCCEEEA",".AEECCCCCCCEEEEA.",".AAEEEEEAEEEEEAA.","...AAEEEEEEEAA...",".....AAAAAAA....."],"en":"Snowman","ko":"눈사람"}};
+const PALETTE = ['#1f3554', '#1d1411', '#6e4527', '#b3702f', '#df5b1a', '#f0a030', '#ffd95a', '#fff3c9', '#ffffff', '#d6dbe4', '#8b93a6', '#c43c3c', '#f1958a', '#f9c9d0', '#a678d8', '#3f7fc4', '#8fd0ff', '#d4efff', '#3f8f5a', '#8ccf7a'];
+let px = new Array(N).fill(null), undo = [], tool = 'pen', color = '#8fd0ff', mirror = true, cur = [10, 10], showCur = false, fromLink = false;
+const same = (a, b) => a.every((v, i) => v === b[i]), drawn = () => px.some(Boolean);
+
+/* ---- the drawing in a link: name, colours, then a colour number for every square ---- */
+const b64 = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const un64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+function pack() {
+  const pal = [...new Set(px.filter(Boolean))], nm = new TextEncoder().encode($('name').value.trim()).slice(0, 64), out = [1, nm.length, ...nm, pal.length];
+  for (const c of pal) out.push(parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16));
+  const ix = px.map(c => c ? pal.indexOf(c) + 1 : 0);
+  if (pal.length < 16) for (let i = 0; i < N; i += 2) out.push(ix[i] << 4 | ix[i + 1]); else out.push(...ix);
+  return b64(out);
+}
+function unpack(s) {
+  try {
+    const b = un64(s); let i = 0; if (b[i++] !== 1) return null;
+    const nl = b[i++]; if (nl > 64) return null; const name = new TextDecoder().decode(b.slice(i, i += nl)).replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').slice(0, 16);
+    const n = b[i++], pal = [null]; for (let k = 0; k < n; k++, i += 3) pal.push('#' + [0, 1, 2].map(d => b[i + d].toString(16).padStart(2, '0')).join(''));
+    const ix = []; if (n < 16) for (; ix.length < N; i++) ix.push(b[i] >> 4, b[i] & 15); else for (; ix.length < N; i++) ix.push(b[i]);
+    if (i !== b.length || ix.some(v => !(v <= n))) return null;
+    return { name, px: ix.map(v => pal[v]) };
+  } catch { return null; }
+}
+const KEY = 'dot-buddy-draw';
+function keep() { if (!fromLink) try { localStorage.setItem(KEY, pack()); } catch {} }
+
+/* ---- the pad ---- */
+const pad = $('pad'), pc = pad.getContext('2d'), Q = 32;
+function paint() {
+  const line = getComputedStyle(document.documentElement).getPropertyValue('--cell'); pc.clearRect(0, 0, pad.width, pad.height);
+  px.forEach((c, i) => { if (c) { pc.fillStyle = c; pc.fillRect(i % W * Q, (i / W | 0) * Q, Q, Q); } });
+  pc.fillStyle = line; for (let x = 1; x < W; x++) pc.fillRect(x * Q - (x === W / 2 && mirror ? 2 : 1), 0, x === W / 2 && mirror ? 4 : 2, H * Q); for (let y = 1; y < H; y++) pc.fillRect(0, y * Q - 1, W * Q, 2);
+  if (showCur) { pc.lineWidth = 5; pc.strokeStyle = '#df5b1a'; pc.strokeRect(cur[0] * Q + 2, cur[1] * Q + 2, Q - 4, Q - 4); }
+  $('undo').disabled = !undo.length; $('clear').disabled = !drawn(); spriteOf = null;
+}
+const at = (x, y) => y * W + x, inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+function dot(x, y) { if (!inside(x, y)) return; const c = tool === 'erase' ? null : color; px[at(x, y)] = c; if (mirror) px[at(W - 1 - x, y)] = c; }
+function flood(x, y) {
+  const from = px[at(x, y)], to = color; if (from === to) return; const q = [[x, y]];
+  while (q.length) { const [a, b] = q.pop(); if (!inside(a, b) || px[at(a, b)] !== from) continue; px[at(a, b)] = to; q.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]); }
+}
+function change(f) { const was = px.slice(); f(); if (!same(was, px)) { undo.push(was); if (undo.length > 80) undo.shift(); fromLink = false; keep(); } paint(); }
+let stroke = null;
+const cell = e => { const r = pad.getBoundingClientRect(), b = 2; return [Math.floor((e.clientX - r.left - b) / (r.width - 2 * b) * W), Math.floor((e.clientY - r.top - b) / (r.height - 2 * b) * H)]; };
+pad.addEventListener('pointerdown', e => {
+  if (e.button) return; const [x, y] = cell(e); showCur = false; if (!inside(x, y)) return;
+  if (tool === 'fill') return change(() => { flood(x, y); });
+  stroke = { was: px.slice(), x, y }; pad.setPointerCapture(e.pointerId); dot(x, y); paint();
+});
+pad.addEventListener('pointermove', e => {
+  if (!stroke) return; const [x, y] = cell(e), n = Math.max(Math.abs(x - stroke.x), Math.abs(y - stroke.y));
+  for (let k = 1; k <= n; k++) dot(Math.round(stroke.x + (x - stroke.x) * k / n), Math.round(stroke.y + (y - stroke.y) * k / n));
+  if (n) { stroke.x = x; stroke.y = y; paint(); }
+});
+const lift = () => { if (!stroke) return; const { was } = stroke, now = px; stroke = null; px = was; change(() => { px = now; }); };
+pad.addEventListener('pointerup', lift); pad.addEventListener('pointercancel', lift);
+pad.addEventListener('keydown', e => {
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (d) { cur = [Math.min(W - 1, Math.max(0, cur[0] + d[0])), Math.min(H - 1, Math.max(0, cur[1] + d[1]))]; showCur = true; paint(); e.preventDefault(); }
+  else if (e.key === ' ' || e.key === 'Enter') { showCur = true; change(() => tool === 'fill' ? flood(...cur) : dot(...cur)); e.preventDefault(); }
+});
+pad.addEventListener('blur', () => { showCur = false; paint(); });
+function setTool(t) { tool = t; document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === t)); }
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+$('mirror').onclick = () => { mirror = !mirror; $('mirror').setAttribute('aria-pressed', mirror); paint(); };
+const back = () => { if (undo.length) { px = undo.pop(); fromLink = false; keep(); paint(); } }; $('undo').onclick = back;
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && e.target !== $('name')) { e.preventDefault(); back(); } });
+$('clear').onclick = () => change(() => { px = new Array(N).fill(null); });
+/** Pip's eyes, cheeks and mouth, in the middle of what is drawn */
+$('face').onclick = () => change(() => {
+  const F = ['..WK....WK..', '..KK....KK..', '..KK....KK..', 'PP..K..K..PP', '.....KK.....'], C = { W: '#ffffff', K: '#1d1411', P: '#f1958a' }, on = px.map((c, i) => c ? i : -1).filter(i => i >= 0);
+  const xs = on.map(i => i % W), ys = on.map(i => i / W | 0), cx = on.length ? (Math.min(...xs) + Math.max(...xs) + 1) / 2 : W / 2, cy = on.length ? (Math.min(...ys) + Math.max(...ys) + 1) / 2 : H / 2;
+  const x0 = Math.min(W - 12, Math.max(0, Math.round(cx - 6))), y0 = Math.min(H - 5, Math.max(0, Math.round(cy - 2.5))); F.forEach((r, y) => [...r].forEach((k, x) => { if (C[k]) px[at(x0 + x, y0 + y)] = C[k]; }));
+});
+function setColor(c) { color = c; if (tool === 'erase') setTool('pen'); document.querySelectorAll('.pal button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c)); }
+for (const c of PALETTE) { const b = document.createElement('button'); b.dataset.c = c; b.style.background = c; b.setAttribute('aria-label', `${T.color} ${c}`); b.onclick = () => setColor(c); $('pal').append(b); }
+const own = document.createElement('label'), pick = document.createElement('input'); pick.type = 'color'; pick.value = '#ff7ab8'; pick.setAttribute('aria-label', T.own); own.title = T.own; own.append('+', pick); pick.oninput = () => { own.style.background = pick.value; setColor(pick.value); }; $('pal').append(own);
+const fromStarter = s => { const p = new Array(N).fill(null), x0 = (W - s.w) >> 1, y0 = H - s.h; s.rows.forEach((r, y) => [...r].forEach((k, x) => { if (k !== '.') p[at(x0 + x, y0 + y)] = '#' + s.pal[k.charCodeAt(0) - 65]; })); return p; };
+for (const [id, s] of [['blank', null], ...Object.entries(STARTERS)]) {
+  const b = document.createElement('button'), c = document.createElement('canvas'); c.width = W; c.height = H; b.setAttribute('aria-label', s ? s[KO ? 'ko' : 'en'] : T.blank); b.title = b.getAttribute('aria-label');
+  if (s) { const g = c.getContext('2d'); fromStarter(s).forEach((v, i) => { if (v) { g.fillStyle = v; g.fillRect(i % W, i / W | 0, 1, 1); } }); b.append(c); } else b.append(T.blank);
+  b.onclick = () => change(() => { px = s ? fromStarter(s) : new Array(N).fill(null); }); $('start').append(b);
+}
+
+/* ---- a GitHub account's default picture, given an outline and a face ----
+   GitHub draws it from the MD5 of the account number: 15 on/off squares mirrored to 5×5, then a colour. */
+function md5(str) {
+  const b = [...new TextEncoder().encode(str)], n = b.length * 8; b.push(128); while (b.length % 64 !== 56) b.push(0); for (let i = 0; i < 8; i++) b.push(i < 4 ? n >>> 8 * i & 255 : 0);
+  const R = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21], add = (x, y) => x + y | 0; let s = [0x67452301, 0xefcdab89 | 0, 0x98badcfe | 0, 0x10325476];
+  for (let o = 0; o < b.length; o += 64) {
+    let [A, B, C, D] = s; const m = i => b[o + i * 4] | b[o + i * 4 + 1] << 8 | b[o + i * 4 + 2] << 16 | b[o + i * 4 + 3] << 24;
+    for (let i = 0; i < 64; i++) {
+      const q = i >> 4, f = [B & C | ~B & D, D & B | ~D & C, B ^ C ^ D, C ^ (B | ~D)][q], g = [i, (5 * i + 1) % 16, (3 * i + 5) % 16, 7 * i % 16][q];
+      const x = add(add(A, f), add(Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) | 0, m(g))), r = R[q * 4 + i % 4]; A = D; D = C; C = B; B = add(B, x << r | x >>> 32 - r);
+    }
+    s = [add(s[0], A), add(s[1], B), add(s[2], C), add(s[3], D)];
+  }
+  return s.flatMap(v => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255]);
+}
+function hsl(h, s, l) { const f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); }; return '#' + f(0) + f(8) + f(4); }
+function identicon(id) {
+  const b = md5(String(id)), nib = b.flatMap(v => [v >> 4, v & 15]), on = (c, r) => c >= 0 && r >= 0 && c < 5 && r < 5 && nib[(2 - Math.min(c, 4 - c)) * 5 + r] % 2 === 0;
+  const hue = ((b[12] & 15) << 8 | b[13]) * 360 / 4095, sat = (65 - b[14] * 20 / 255) / 100, lum = (75 - b[15] * 20 / 255) / 100;
+  const base = hsl(hue, sat, lum), light = hsl(hue, sat, lum + .13), shade = hsl(hue, sat * .8, lum - .14), line = hsl(hue, .38, .2), belly = hsl(hue, sat, .92), ink = '#1d1411', cheek = '#ec6f8b';
+  const out = new Array(W * H).fill(null), set = (x, y, c) => { if (x >= 0 && y >= 0 && x < W && y < H) out[y * W + x] = c; }, C = 4;
+  // squares with no way out to the edge become the belly
+  const open = new Set(), q = []; for (let r = -1; r < 6; r++) for (let c = -1; c < 6; c++) if (c < 0 || r < 0 || c > 4 || r > 4) q.push([c, r]);
+  while (q.length) { const [c, r] = q.pop(), k = c + ',' + r; if (open.has(k) || c < -1 || r < -1 || c > 5 || r > 5 || on(c, r)) continue; open.add(k); q.push([c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]); }
+  const tum = (c, r) => c >= 0 && r >= 0 && c < 5 && r < 5 && !on(c, r) && (!open.has(c + ',' + r) || c === 2 && on(1, r) && on(3, r) && on(2, r - 1)), full = (c, r) => on(c, r) || tum(c, r);
+  const cell = v => Math.floor((v - 1) / C), F = (x, y) => full(cell(x), cell(y));
+  const used = [0, 1, 2, 3, 4].filter(r => [0, 1, 2].some(c => on(c, r))), drop = (4 - Math.max(...used, 0)) * C;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = cell(x), r = cell(y); let v = null;
+    if (tum(c, r)) v = belly; else if (on(c, r)) v = !F(x, y - 1) || !F(x - 1, y) ? light : !F(x + 1, y) || !F(x, y + 1) ? shade : base;
+    else if (F(x + 1, y) || F(x - 1, y) || F(x, y + 1) || F(x, y - 1)) v = line;
+    if (v) set(x, y + drop, v);
+  }
+  // the face goes on the widest row near the top: eyes two squares apart, else close together in the middle, else on the two sides
+  const rows = [1, 2, 0, 3, 4], find = f => rows.find(f), eye = (x, y, w, h = 3) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) set(x + i, y + j + drop, ink); set(x, y + drop, '#ffffff'); };
+  const smile = y => { set(9, y + drop, ink); set(12, y + drop, ink); set(10, y + 1 + drop, ink); set(11, y + 1 + drop, ink); };
+  const wide = r => full(1, r) && full(2, r) && full(3, r); let r = find(r => wide(r) && full(2, r + 1)); if (r === undefined) r = find(wide); const top = r => 1 + r * C;
+  if (r !== undefined) {
+    const y = top(r), deep = full(2, r + 1), cy = y + (full(1, r + 1) ? 4 : 3);
+    if (deep) { eye(7, y + 1, 2); eye(13, y + 1, 2); smile(y + 4); } else { eye(7, y, 2, 2); eye(13, y, 2, 2); set(10, y + 2 + drop, ink); set(11, y + 2 + drop, ink); }
+    for (const x of [5, 6, 15, 16]) set(x, cy + drop, cheek); return out;
+  }
+  r = find(r => full(2, r)); const s = find(r => on(1, r)); 
+  if (s !== undefined && (r === undefined || s <= r)) { const x = r !== undefined ? 7 : on(0, s) ? 4 : 6; eye(x, top(s), 2); eye(20 - x, top(s), 2); if (r !== undefined) smile(top(r) + 1); return out; }
+  if (r !== undefined) { eye(9, top(r), 1); eye(12, top(r), 1); set(10, top(r) + 3 + drop, ink); set(11, top(r) + 3 + drop, ink); return out; }
+  const z = find(r => on(0, r)); if (z !== undefined) { eye(2, top(z), 2); eye(18, top(z), 2); }
+  return out;
+}
+
+/* ---- the little stage: 120×80 dots, everything placed on whole dots ---- */
+const SW = 120, SH = 80, Z = 4, FPS = 12, LOOP = 9, TOP = 50, hex = h => parseInt(h.slice(1), 16);
+let spriteOf = null, hopAt = -9;
+function sprite() {                                                                 // the drawing without its empty edges
+  if (spriteOf) return spriteOf; const on = []; px.forEach((c, i) => c && on.push(i)); if (!on.length) return spriteOf = { w: 0, h: 0, d: [] };
+  const xs = on.map(i => i % W), ys = on.map(i => i / W | 0), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0 + 1, h = y1 - y0 + 1, d = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = px[at(x0 + x, y0 + y)]; d.push(c ? hex(c) : -1); } return spriteOf = { w, h, d };
+}
+const GL = { D: ['110', '101', '101', '101', '110'], O: ['111', '101', '101', '101', '111'], T: ['111', '010', '010', '010', '010'], B: ['110', '101', '110', '101', '110'], U: ['101', '101', '101', '101', '111'], Y: ['101', '101', '010', '010', '010'], G: ['111', '100', '101', '101', '111'], I: ['1', '1', '1', '1', '1'], H: ['101', '101', '111', '101', '101'], R: ['110', '101', '110', '101', '101'], A: ['111', '101', '111', '101', '101'], W: ['10101', '10101', '10101', '10101', '01010'], '-': ['00', '00', '11', '00', '00'], '.': ['0', '0', '0', '0', '1'], '/': ['001', '001', '010', '100', '100'] };
+const BUB = ['.1111111111111.', '122222222222221', '122222222232221', '122222222332221', '122322223322221', '122332233222221', '122233332222221', '122223322222221', '122222222222221', '.1111112111111.', '......121......', '.......1.......'];
+const LAP = ['.99999999999.', '.98888888889.', '.98888788889.', '.98888888889.', '.99999999999.', '6666666666666'];
+function scene(t, hop) {
+  const f = new Int32Array(SW * SH), set = (x, y, c) => { if (x >= 0 && y >= 0 && x < SW && y < SH) f[y * SW + x] = c; }, box = (x, y, w, h, c) => { for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) set(a, b, c); };
+  const sky = [0xc3daf1, 0xcbddee, 0xd4e0ea, 0xdde2e5, 0xe6e3df, 0xeee3d6]; for (let y = 0; y < SH; y++) box(0, y, SW, 1, sky[Math.min(5, y * 6 / SH | 0)]);
+  box(12, TOP + 2, 100, 27, 0xa3a9b8); box(10, TOP, 100, 27, 0x20243f); box(10, TOP, 100, 7, 0x3d4368); [0xff6b5e, 0xffc93c, 0x4ecb71].forEach((c, i) => box(13 + i * 5, TOP + 2, 3, 3, c));
+  let tx = 14; for (const ch of 'DOT-BUDDY.GITHUB.IO/DRAW') { const g = GL[ch]; g.forEach((r, y) => [...r].forEach((b, x) => b === '1' && set(tx + x, TOP + 13 + y, 0x8fd8a4))); tx += g[0].length + 1; }
+  box(14, TOP + 21, 34, 2, 0x5a6190);
+  const s = sprite(); if (!s.w) return f;
+  // walk in → work → done! → walk back; the loop ends where it starts
+  const L = 26, R = 78, step = Math.floor(t * 6) % 2; let x = R, dir = 1, up = 0, squash = 0, lap = false, bub = false, conf = -1;
+  if (t < 2.4) { x = L + (R - L) * t / 2.4; up = step; } else if (t < 4.4) { lap = t > 2.7; squash = Math.floor(t * 4) % 2; }
+  else if (t < 6.4) { const u = t - 4.4; bub = true; conf = u; up = u < 1.2 ? Math.round(Math.abs(Math.sin(u / .6 * Math.PI)) * 6) : 0; squash = u >= 1.2 ? Math.floor(t * 3) % 2 : 0; }
+  else if (t < 8.6) { dir = -1; x = R + (L - R) * (t - 6.4) / 2.2; up = step; } else { x = L; dir = t < 8.8 ? -1 : 1; }
+  if (hop >= 0 && hop < .5) up += Math.round(Math.sin(hop / .5 * Math.PI) * 9);
+  const h = Math.max(1, s.h - squash), X = Math.round(x) - (s.w >> 1), Y = TOP - h - up;
+  for (let y = 0; y < h; y++) for (let a = 0; a < s.w; a++) { const c = s.d[(squash && y >= (h >> 1) ? y + 1 : y) * s.w + (dir > 0 ? a : s.w - 1 - a)]; if (c >= 0) set(X + a, Y + y, c); }
+  const art = (rows, ax, ay, m) => rows.forEach((r, y) => [...r].forEach((k, q) => { if (m[k] !== undefined) set(ax + q, ay + y, m[k]); }));
+  if (lap) art(LAP, Math.round(x) - 6, TOP - 6, { 9: 0x6b7286, 8: 0x9aa1b4, 7: 0xffffff, 6: 0x4c5266 });
+  if (bub) art(BUB, Math.round(x) - 7, Math.max(0, TOP - s.h - 21), { 1: 0x1f3554, 2: 0xffffff, 3: 0x0f8f62 });
+  if (conf >= 0 && conf < 1.5) for (let k = 0; k < 14; k++) { const a = k * 2.4, v = 14 + k % 4 * 5; set(Math.round(x + Math.cos(a) * v * conf * 1.3), Math.round(TOP - s.h - Math.abs(Math.sin(a)) * v * conf + 26 * conf * conf), [0xff6b5e, 0xffd95a, 0x4ecb71, 0x3f7fc4, 0xa678d8][k % 5]); }
+  return f;
+}
+const show = $('show'), sc = show.getContext('2d'), small = document.createElement('canvas'); small.width = SW; small.height = SH; const mc = small.getContext('2d'), im = mc.createImageData(SW, SH); sc.imageSmoothingEnabled = false;
+function put(f) { for (let i = 0; i < f.length; i++) { const c = f[i]; im.data[i * 4] = c >> 16; im.data[i * 4 + 1] = c >> 8 & 255; im.data[i * 4 + 2] = c & 255; im.data[i * 4 + 3] = 255; } mc.putImageData(im, 0, 0); sc.drawImage(small, 0, 0, SW * Z, SH * Z); }
+const still = matchMedia('(prefers-reduced-motion: reduce)'); let last = -1;
+function tick(ms) { const n = Math.floor(ms / 1000 * FPS); if (n !== last) { last = n; const t = ms / 1000; put(scene(still.matches ? 5.8 : t % LOOP, t - hopAt)); } requestAnimationFrame(tick); }
+show.onclick = () => { hopAt = performance.now() / 1000; };
+
+/* ---- GIF: one shared palette, each frame only the part that changed ---- */
+function lzw(ix, bits) {
+  const out = []; let acc = 0, n = 0; const clear = 1 << bits, end = clear + 1; let size = bits + 1, next = end + 1, dict = new Map();
+  const put = c => { acc |= c << n; n += size; while (n >= 8) { out.push(acc & 255); acc >>>= 8; n -= 8; } }; put(clear); let cur = ix[0];
+  for (let i = 1; i < ix.length; i++) { const k = ix[i], key = cur << 8 | k, hit = dict.get(key);
+    if (hit !== undefined) { cur = hit; continue; } put(cur);
+    if (next < 4096) { dict.set(key, next); if (next === 1 << size && size < 12) size++; next++; } else { put(clear); dict = new Map(); size = bits + 1; next = end + 1; } cur = k; }
+  put(cur); put(end); if (n) out.push(acc & 255); return out;
+}
+function gif() {
+  const frames = []; for (let i = 0; i < LOOP * FPS; i++) frames.push(scene(i / FPS, -1));
+  const pal = [...new Set(frames.flatMap(f => [...new Set(f)]))], ix = new Map(pal.map((c, i) => [c, i])); if (pal.length > 256) return null;
+  let bits = 2; while (1 << bits < pal.length) bits++; const B = [], w16 = v => B.push(v & 255, v >> 8); B.push(...[...'GIF89a'].map(c => c.charCodeAt(0))); w16(SW * Z); w16(SH * Z); B.push(0x80 | bits - 1 | 0x70, 0, 0);
+  for (let i = 0; i < 1 << bits; i++) { const c = pal[i] || 0; B.push(c >> 16, c >> 8 & 255, c & 255); } B.push(0x21, 0xff, 11, ...[...'NETSCAPE2.0'].map(c => c.charCodeAt(0)), 3, 1, 0, 0, 0);
+  let prev = null, cs = 0;
+  frames.forEach((f, k) => {
+    let x0 = 0, y0 = 0, x1 = SW - 1, y1 = SH - 1;
+    if (prev) { x0 = SW; y0 = SH; x1 = y1 = 0; f.forEach((c, i) => { if (c !== prev[i]) { const x = i % SW, y = i / SW | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }); if (x0 > x1) x0 = y0 = x1 = y1 = 0; }
+    const upto = Math.round((k + 1) * 100 / FPS), d = upto - cs; cs = upto; B.push(0x21, 0xf9, 4, 4); w16(d); B.push(0, 0, 0x2c); w16(x0 * Z); w16(y0 * Z); w16((x1 - x0 + 1) * Z); w16((y1 - y0 + 1) * Z); B.push(0);
+    const data = []; for (let y = y0; y <= y1; y++) { const row = []; for (let x = x0; x <= x1; x++) for (let z = 0; z < Z; z++) row.push(ix.get(f[y * SW + x])); for (let z = 0; z < Z; z++) data.push(...row); }
+    const c = lzw(data, bits); B.push(bits); for (let i = 0; i < c.length; i += 255) { const s = c.slice(i, i + 255); B.push(s.length, ...s); } B.push(0); prev = f;
+  });
+  B.push(0x3b); return new Uint8Array(B);
+}
+const say = m => { $('said').textContent = m; };
+function save(blob, ext) { const a = document.createElement('a'), n = $('name').value.trim().replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/ +/g, '-') || 'my-buddy'; a.href = URL.createObjectURL(blob); a.download = `${n}.${ext}`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); say(T.saved); }
+$('gif').onclick = () => { if (!drawn()) return say(T.empty); say(T.making); setTimeout(() => { const g = gif(); if (g) save(new Blob([g], { type: 'image/gif' }), 'gif'); }, 30); };
+$('png').onclick = () => { const s = sprite(); if (!s.w) return say(T.empty); const c = document.createElement('canvas'); c.width = s.w; c.height = s.h; const g = c.getContext('2d'); s.d.forEach((v, i) => { if (v >= 0) { g.fillStyle = '#' + v.toString(16).padStart(6, '0'); g.fillRect(i % s.w, i / s.w | 0, 1, 1); } }); c.toBlob(b => save(b, 'png')); };
+$('link').onclick = async () => { if (!drawn()) return say(T.empty); history.replaceState(null, '', location.pathname + '#' + pack()); try { await navigator.clipboard.writeText(location.href); say(T.copied); } catch { say(T.copyFail); } };
+$('name').oninput = keep;
+$('pfp').onclick = () => {                                                         // square, on a pale tint of the buddy's own colour
+  const s = sprite(); if (!s.w) return say(T.empty); const n = Math.max(s.w, s.h) + 6, z = Math.floor(528 / n), c = document.createElement('canvas'); c.width = c.height = n * z; const g = c.getContext('2d'), most = {};
+  s.d.forEach(v => { if (v >= 0) most[v] = (most[v] || 0) + 1; }); const m = +Object.keys(most).filter(v => { const k = [v >> 16, v >> 8 & 255, v & 255]; return Math.max(...k) > 120; }).sort((a, b) => most[b] - most[a])[0] || 0x8fd0ff;
+  g.fillStyle = `rgb(${[m >> 16, m >> 8 & 255, m & 255].map(v => Math.round(v * .2 + 255 * .8)).join()})`; g.fillRect(0, 0, c.width, c.height);
+  s.d.forEach((v, i) => { if (v >= 0) { g.fillStyle = '#' + v.toString(16).padStart(6, '0'); g.fillRect((i % s.w + (n - s.w >> 1)) * z, ((i / s.w | 0) + (n - s.h >> 1)) * z, z, z); } }); c.toBlob(b => save(b, 'png'));
+};
+async function github(login) {
+  login = login.trim().replace(/^@|^https?:\/\/github\.com\//, '').replace(/\/.*$/, ''); const told = m => { $('ghSaid').textContent = m; };
+  if (!/^[a-z\d](?:[a-z\d-]{0,38})$/i.test(login)) return told(T.ghNone); told(T.ghWait);
+  try {
+    let r = await fetch('https://api.github.com/users/' + login), u; if (r.ok) u = await r.json(); else if (r.status === 404) return told(T.ghNone);
+    else {                                                                            // 60 an hour for everyone behind one address; search has its own allowance
+      r = await fetch('https://api.github.com/search/users?per_page=1&q=user:' + login); if (r.status === 422) return told(T.ghNone); if (!r.ok) return told(T.ghBusy);
+      u = (await r.json()).items[0]; if (!u) return told(T.ghNone);
+    }
+    change(() => { px = identicon(u.id); }); $('name').value = u.login.slice(0, 16); keep(); $('got').hidden = true; told(T.ghDone(u.login));
+  } catch { told(T.ghNet); }
+}
+$('gh').onsubmit = e => { e.preventDefault(); github($('login').value); };
+
+/* ---- start: a drawing from the link, else the last one on this device, else Pip ---- */
+function open() {
+  const got = location.hash.length > 1 && unpack(location.hash.slice(1)); let mine = null; try { mine = unpack(localStorage.getItem(KEY) || ''); } catch {}
+  const d = got || (mine && mine.px.some(Boolean) ? mine : { name: '', px: fromStarter(STARTERS.pip) }); px = d.px; $('name').value = d.name; fromLink = !!got; undo = [];
+  $('got').hidden = !got; if (got) $('got').textContent = T.got(d.name); paint();
+}
+addEventListener('hashchange', open); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint);
+const asked = new URLSearchParams(location.search).get('gh'); setTool('pen'); setColor('#8fd0ff'); $('mirror').setAttribute('aria-pressed', mirror); open(); if (asked && !fromLink) { $('login').value = asked; github(asked); } requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
