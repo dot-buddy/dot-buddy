@@ -290,8 +290,8 @@ $('gif').onclick = () => { if (!drawn()) return say(T.empty); say(T.making); set
 $('png').onclick = () => { const s = sprite(); if (!s.w) return say(T.empty); const c = document.createElement('canvas'); c.width = s.w; c.height = s.h; const g = c.getContext('2d'); s.d.forEach((v, i) => { if (v >= 0) { g.fillStyle = '#' + v.toString(16).padStart(6, '0'); g.fillRect(i % s.w, i / s.w | 0, 1, 1); } }); c.toBlob(b => save(b, 'png')); };
 $('link').onclick = async () => { if (!drawn()) return say(T.empty); history.replaceState(null, '', location.pathname + '#' + pack()); try { await navigator.clipboard.writeText(location.href); say(T.copied); } catch { say(T.copyFail); } };
 $('name').oninput = keep;
-$('pfp').onclick = () => {                                                         // square, on a pale tint of the buddy's own colour
-  const s = sprite(); if (!s.w) return say(T.empty); const n = Math.max(s.w, s.h) + 6, z = Math.floor(528 / n), c = document.createElement('canvas'); c.width = c.height = n * z; const g = c.getContext('2d'), most = {};
+$('pfp').onclick = () => {                                                         // square, on a pale tint of the buddy's own colour; the corners still fit when a site cuts it to a circle
+  const s = sprite(); if (!s.w) return say(T.empty); const n = Math.ceil(Math.hypot(s.w, s.h) / 2) * 2 + 2, z = Math.floor(528 / n), c = document.createElement('canvas'); c.width = c.height = n * z; const g = c.getContext('2d'), most = {};
   s.d.forEach(v => { if (v >= 0) most[v] = (most[v] || 0) + 1; }); const m = +Object.keys(most).filter(v => { const k = [v >> 16, v >> 8 & 255, v & 255]; return Math.max(...k) > 120; }).sort((a, b) => most[b] - most[a])[0] || 0x8fd0ff;
   g.fillStyle = `rgb(${[m >> 16, m >> 8 & 255, m & 255].map(v => Math.round(v * .2 + 255 * .8)).join()})`; g.fillRect(0, 0, c.width, c.height);
   s.d.forEach((v, i) => { if (v >= 0) { g.fillStyle = '#' + v.toString(16).padStart(6, '0'); g.fillRect((i % s.w + (n - s.w >> 1)) * z, ((i / s.w | 0) + (n - s.h >> 1)) * z, z, z); } }); c.toBlob(b => save(b, 'png'));
