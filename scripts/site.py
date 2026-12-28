@@ -3,18 +3,28 @@
 
     python3 scripts/site.py [out_dir]      # default _site
 
-The README is rendered by GitHub's own Markdown API, so the page reads exactly like the repo front page.
+The README is rendered by GitHub's own Markdown API, so the page reads like the repo front page. On the home page its top
+(the bold line, the first picture, the install command and the line after it) becomes the opening of the page.
 Links to other files in the repo go to github.com; images in docs/media/ are copied next to the page.
+The top bar, the closing band, the footer and the base styles are shared with the gallery and pipden's page: design/site/shell.py
+and doc.py in dot-buddy/characters. CI checks that repo out into .characters; CHARACTERS_SRC points elsewhere, e.g. at a local checkout.
+To see all the sites together: python3 design/site/preview.py in that repo.
 The repo dot-buddy/dot-buddy.github.io looks for changes every hour and runs this, so the page never needs editing by hand.
 A Google Search Console verification file (docs/site/google*.html) is copied to the site root. Standard library only; GITHUB_TOKEN or GH_TOKEN is used when set (otherwise anonymous).
 """
-import html, json, os, posixpath, re, shutil, sys, urllib.request
+import html, os, re, shutil, sys
 from datetime import date
 from pathlib import Path
 
 REPO = "dot-buddy/dot-buddy"
 SITE = "https://dot-buddy.github.io/"                                                # published from the repo dot-buddy/dot-buddy.github.io (its workflow runs this script)
 ROOT = Path(__file__).resolve().parent.parent
+CHARACTERS = Path(os.environ.get("CHARACTERS_SRC") or ROOT / ".characters")
+if not (CHARACTERS / "design/site/shell.py").exists():
+    sys.exit(f"{CHARACTERS}/design/site/shell.py not found: check out dot-buddy/characters into .characters, or set CHARACTERS_SRC")
+sys.path.insert(0, str(CHARACTERS / "design/site"))
+import doc, shell  # noqa: E402
+
 PAGES = [  # (source, output dir relative to the site, lang, title)
     ("README.md", "", "en", "Dot Buddy: a pixel desktop pet for your coding agents (macOS)"),
     ("README.ko.md", "ko/", "ko", "도트 친구 (Dot Buddy): 코딩 에이전트를 지켜보는 macOS 도트 데스크톱 펫"),
@@ -30,125 +40,21 @@ DRAW = [  # docs/site/draw.html holds both languages; <html lang> picks one
 SUB = {src: sub for src, sub, _, _ in PAGES}
 # The same page in the other language: README.md ↔ README.ko.md, EVENTS.md ↔ EVENTS.ko.md
 TWIN = {src: (src.replace(".ko.md", ".md") if src.endswith(".ko.md") else src[:-3] + ".ko.md") for src, _, _, _ in PAGES}
-# The brand's colours come from the design kit's brand.json in dot-buddy/characters (CI checks it out into .characters;
-# BRAND_JSON points elsewhere, e.g. a local checkout). The rest are the page's own.
-BRAND = Path(os.environ.get("BRAND_JSON") or ROOT / ".characters/design/brand.json")
+HERE = {"README": "dot-buddy", "EVENTS": "events", "docs/guides/claude-code-notifications": "notifications"}   # which page of the shell's a file is
 
 
-def render(md: str) -> str:
-    req = urllib.request.Request("https://api.github.com/markdown", method="POST",
-                                 data=json.dumps({"text": md, "mode": "gfm", "context": REPO}).encode(),
-                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "dot-buddy-site"})
-    tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if tok:
-        req.add_header("Authorization", f"Bearer {tok}")
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read().decode()
+def opening(md: str, src: str) -> tuple:
+    """Take the README's top apart: (bold line, picture, install command, the rest). The rest starts with the line under the command."""
+    lead = re.search(r'<p align="center"><b>(.*?)</b></p>', md, re.S)
+    pic = re.search(r'<p align="center">\s*<img (src="docs/media/[^>]*)>\s*</p>', md, re.S)
+    cmd = re.search(r"```bash\n(.*?)\n```\n+", md, re.S)
+    if not (lead and pic and cmd):
+        sys.exit(f"{src}: the home page needs a bold line, a picture and an install command at the top of the README")
+    return lead[1], re.sub(r'\s+width="\d+"', "", pic[1]), cmd[1], md[cmd.end():]
 
 
-def slug(text: str, seen: dict) -> str:
-    """GitHub's heading anchor: lower case, drop punctuation, spaces to hyphens, -1, -2 … for repeats."""
-    s = re.sub(r"[^\w\- ]", "", html.unescape(re.sub(r"<[^>]+>", "", text)).strip().lower()).replace(" ", "-")
-    n = seen.get(s, 0); seen[s] = n + 1
-    return s if n == 0 else f"{s}-{n}"
-
-
-def fix(body: str, prefix: str, src: str) -> str:
-    """prefix is the way back to the site root from this page ("" or "../"); links are relative to src, the page's file in the repo."""
-    seen: dict = {}
-    body = re.sub(r"<(h[1-6])([^>]*)>(.*?)</\1>",
-                  lambda m: f'<{m[1]}{m[2]} id="{slug(m[3], seen)}">{m[3]}</{m[1]}>', body, flags=re.S)
-    # Images are wrapped in a link to the image file itself; keep just the image
-    body = re.sub(r'<a target="_blank" rel="noopener noreferrer" href="[^"]*"><img ([^>]*)></a>', r"<img \1>", body)
-    # GitHub's renderer marks every outside link nofollow; the gallery is our own site, so let it count as a link
-    body = re.sub(r'(<a href="https://dot-buddy\.github\.io/[^"]*") rel="nofollow"', r"\1", body)
-
-    def url(m):
-        attr, u = m[1], m[2]
-        if re.match(r"^(https?:|mailto:|#)", u):
-            return m[0]
-        path, _, frag = u.partition("#")
-        frag = "#" + frag if frag else ""
-        path = posixpath.normpath(posixpath.join(posixpath.dirname(src), path)) + ("/" if path.endswith("/") else "")
-        if path in SUB:
-            return f'{attr}="{prefix}{SUB[path]}{frag}"'
-        if path.startswith("docs/media/"):
-            return f'{attr}="{prefix}{path}"'
-        kind = "tree" if path.endswith("/") or "." not in path.rsplit("/", 1)[-1] else "blob"
-        return f'{attr}="https://github.com/{REPO}/{kind}/main/{path}{frag}"'
-    return re.sub(r'\b(href|src)="([^"]*)"', url, body)
-
-
-TEMPLATE = """<!doctype html>
-<html lang="{lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title}</title>
-<meta name="description" content="{desc}">
-<link rel="canonical" href="{url}">
-<link rel="alternate" hreflang="en" href="{SITE}{en_sub}">
-<link rel="alternate" hreflang="ko" href="{SITE}{ko_sub}">
-<link rel="alternate" hreflang="x-default" href="{SITE}{en_sub}">
-<link rel="icon" href="{prefix}docs/media/icon.png">
-<meta property="og:type" content="website">
-<meta property="og:title" content="{title}">
-<meta property="og:description" content="{desc}">
-<meta property="og:url" content="{url}">
-<meta property="og:image" content="{SITE}docs/media/social-preview.png">
-<meta name="twitter:card" content="summary_large_image">
-<style>
-:root {{ --bg: {paper}; --fg: #1f2328; --muted: #59636e; --line: #d8dee4; --code: #f2f0eb; --link: #0b62d6; --accent: {accent}; }}
-@media (prefers-color-scheme: dark) {{ :root {{ --bg: #111316; --fg: #e6e8eb; --muted: #9aa4ae; --line: #30363d; --code: #1b1f24; --link: #6cb0ff; --accent: {accent_dark}; }} }}
-* {{ box-sizing: border-box; }}
-html {{ -webkit-text-size-adjust: 100%; }}
-body {{ margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Noto Sans KR", sans-serif; }}
-header {{ position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }}
-header .name {{ font-weight: 700; color: var(--fg); text-decoration: none; display: flex; align-items: center; gap: 8px; }}
-header .name img {{ width: 24px; height: 24px; image-rendering: pixelated; }}
-header nav {{ margin-left: auto; display: flex; gap: 16px; font-size: 14px; }}
-main {{ max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }}
-a {{ color: var(--link); }}
-h1 {{ font-size: 40px; line-height: 1.2; margin: 8px 0 4px; }}
-h2 {{ font-size: 26px; margin: 48px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }}
-h3 {{ font-size: 19px; margin: 32px 0 8px; }}
-img {{ max-width: 100%; height: auto; }}
-img[src$="icon.png"] {{ image-rendering: pixelated; }}
-code {{ font: 0.88em/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); padding: 0.15em 0.35em; border-radius: 4px; }}
-pre {{ background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; }}
-pre code, pre {{ font: 13.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }}
-pre code {{ padding: 0; background: none; }}
-.pl-k {{ color: #cf222e; }} .pl-s, .pl-pds {{ color: #0a3069; }} .pl-c {{ color: var(--muted); }} .pl-smi, .pl-v {{ color: #953800; }} .pl-c1, .pl-en {{ color: #8250df; }}
-@media (prefers-color-scheme: dark) {{ .pl-k {{ color: #ff7b72; }} .pl-s, .pl-pds {{ color: #a5d6ff; }} .pl-smi, .pl-v {{ color: #ffa657; }} .pl-c1, .pl-en {{ color: #d2a8ff; }} }}
-table {{ display: block; overflow-x: auto; border-collapse: collapse; margin: 16px 0; }}
-th, td {{ border: 1px solid var(--line); padding: 6px 12px; vertical-align: top; text-align: left; }}
-th {{ background: var(--code); }}
-blockquote {{ margin: 16px 0; padding: 0 16px; color: var(--muted); border-left: 3px solid var(--line); }}
-.markdown-alert {{ border-left: 3px solid var(--accent); padding: 4px 16px; margin: 16px 0; }}
-.markdown-alert-title {{ font-weight: 600; }}
-details {{ margin: 12px 0; }}
-footer {{ max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }}
-@media (max-width: 600px) {{ h1 {{ font-size: 30px; }} h2 {{ font-size: 22px; }} header nav a.long {{ display: none; }} }}
-</style>
-</head>
-<body>
-<header>
-  <a class="name" href="{prefix}{home}"><img src="{prefix}docs/media/icon.png" alt="">{brand}</a>
-  <nav>
-    <a href="{prefix}{events}">{events_label}</a>
-    <a href="{prefix}{other}">{other_label}</a>
-    <a class="long" href="https://github.com/{REPO}/releases/latest">{download}</a>
-    <a href="https://github.com/{REPO}">GitHub</a>
-  </nav>
-</header>
-<main>
-{body}
-</main>
-<footer><a href="{prefix}{guide}">{guide_label}</a><br>{foot} <a href="https://github.com/{REPO}">github.com/{REPO}</a></footer>
-<script src="{prefix}docs/media/walker/walker.js" defer></script>
-</body>
-</html>
-"""
+def html_page(lang: str, head: str, header: str, main_: str, footer: str) -> str:
+    return f'<!doctype html>\n<html lang="{lang}">\n<head>\n{head}\n</head>\n<body>\n{header}\n<main>\n{main_}\n</main>\n{shell.closing(lang)}\n{footer}\n</body>\n</html>\n'
 
 
 def main():
@@ -156,41 +62,40 @@ def main():
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    if not BRAND.exists():
-        sys.exit(f"{BRAND} not found: check out dot-buddy/characters into .characters, or set BRAND_JSON")
-    colors = json.loads(BRAND.read_text())["colors"]
+    preview = "/docs/media/social-preview.png"
+    pages = {src: "/" + sub for src, sub in SUB.items()}
     for src, sub, lang, title in PAGES:
         md = (ROOT / src).read_text()
         md = re.sub(r"<!--.*?-->", "", md, flags=re.S)               # notes for maintainers stay out of the page
-        prefix = "../" * sub.count("/")
-        body = fix(render(md), prefix, src)
-        lead = re.search(r"<p[^>]*><(strong|b)>(.*?)</\1></p>", body, re.S)
-        desc = html.escape(html.unescape(re.sub(r"<[^>]+>", "", lead[2])).strip()) if lead else title
+        md = re.sub(r"^(English \| \[한국어\]|\[English\])\([^)]*\)( \| 한국어)?\n", "", md, flags=re.M)      # the top bar switches languages
         ko = lang == "ko"
+        top = ""
+        if src.startswith("README"):
+            line, pic, cmd, md = opening(md, src)
+            need, body = re.match(r"\s*<p[^>]*>(.*?)</p>(.*)", doc.body(md, REPO, src, "/docs/media/", pages), re.S).groups()
+            top = shell.hero(lang, "dot-buddy", line, cmd, need, pic.replace('src="', 'src="/'))
+            desc = html.unescape(line)
+        else:
+            body = doc.body(md, REPO, src, "/docs/media/", pages)
+            lead = re.search(r"<p[^>]*><(strong|b)>(.*?)</\1></p>", body, re.S)
+            desc = html.unescape(re.sub(r"<[^>]+>", "", lead[2])).strip() if lead else title
         twin = SUB[TWIN[src]]
-        page = TEMPLATE.format(
-            paper=colors["paper"]["hex"], accent=colors["accent"]["hex"], accent_dark=colors["accent"]["dark"],
-            lang=lang, title=html.escape(title), desc=desc, url=SITE + sub, SITE=SITE, REPO=REPO, prefix=prefix, body=body,
-            home="ko/" if ko else "", brand="도트 친구" if ko else "Dot Buddy",
-            other=twin, other_label="English" if ko else "한국어",
-            en_sub=twin if ko else sub, ko_sub=sub if ko else twin,
-            events="ko/events/" if ko else "events/", events_label="이벤트" if ko else "Events",
-            download="내려받기" if ko else "Download",
-            guide="ko/claude-code-notifications/" if ko else "claude-code-notifications/",
-            guide_label="Claude Code 알림 받는 법" if ko else "How to get Claude Code notifications on a Mac",
-            foot=f"이 페이지는 {src} 에서 자동으로 만들어져요." if ko else f"This page is built from {src} automatically.")
+        paths = ("/" + (twin if ko else sub), "/" + (sub if ko else twin))
+        note = f'이 페이지는 <a href="https://github.com/{REPO}/blob/main/{src}">{src}</a>에서 자동으로 만들어져요.' if ko else f'This page is built from <a href="https://github.com/{REPO}/blob/main/{src}">{src}</a> automatically.'
         (out / sub).mkdir(parents=True, exist_ok=True)
-        (out / sub / "index.html").write_text(page)
+        (out / sub / "index.html").write_text(html_page(
+            lang, shell.head(lang, title, desc, paths, preview, doc.CSS), shell.header(lang, HERE[src.replace(".ko", "").removesuffix(".md")], paths, f"https://github.com/{REPO}"),
+            top + doc.article(body, lang), shell.footer(lang, REPO, note)))
     shutil.copytree(ROOT / "docs/media", out / "docs/media")
     draw = (ROOT / "docs/site/draw.html").read_text()
+    css, main_ = re.search(r"<style>\n(.*?)</style>", draw, re.S)[1], re.search(r"<main>\n(.*?)\n</main>", draw, re.S)[1]
+    script = draw[draw.index("<script>"):draw.rindex("</script>") + len("</script>")]
+    paths = tuple("/" + d[0] for d in DRAW)
     for sub, lang, title, desc in DRAW:
-        head = "\n".join([f"<title>{title}</title>", f'<meta name="description" content="{desc}">', f'<link rel="canonical" href="{SITE}{sub}">',
-                          *(f'<link rel="alternate" hreflang="{h}" href="{SITE}{s}">' for h, s in (("en", DRAW[0][0]), ("ko", DRAW[1][0]), ("x-default", DRAW[0][0]))),
-                          f'<link rel="icon" href="{"../" * sub.count("/")}docs/media/icon.png">', '<meta property="og:type" content="website">', f'<meta property="og:title" content="{title}">',
-                          f'<meta property="og:description" content="{desc}">', f'<meta property="og:url" content="{SITE}{sub}">',
-                          f'<meta property="og:image" content="{SITE}docs/media/social-preview.png">', '<meta name="twitter:card" content="summary_large_image">'])
         (out / sub).mkdir(parents=True, exist_ok=True)
-        (out / sub / "index.html").write_text(re.sub(r"<!-- head:.*?-->", lambda _: head, draw, count=1).replace('<html lang="en">', f'<html lang="{lang}">', 1))
+        (out / sub / "index.html").write_text(html_page(                 # no Pip strolling along the bottom: the page has its own buddy walking
+            lang, shell.head(lang, title, desc, paths, preview, css), shell.header(lang, "draw", paths, f"https://github.com/{REPO}"),
+            main_, shell.footer(lang, REPO, walker=False) + "\n" + script))
     for f in (ROOT / "docs/site").glob("google*.html") if (ROOT / "docs/site").is_dir() else []:
         shutil.copy(f, out / f.name)
     today = date.today().isoformat()

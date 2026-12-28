@@ -3,49 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- head: scripts/site.py puts the title, description and links to the other language here -->
+<!-- scripts/site.py takes the styles, <main> and the script from here and puts them in the shell every Dot Buddy page shares -->
 <style>
-:root { --bg: #fbfaf7; --fg: #1f2328; --muted: #59636e; --line: #d8dee4; --card: #ffffff; --navy: #1f3554; --accent: #df5b1a; --cell: #ece8de; }
-@media (prefers-color-scheme: dark) { :root { --bg: #111316; --fg: #e6e8eb; --muted: #9aa4ae; --line: #30363d; --card: #1b1f24; --accent: #f08a50; --cell: #2a2f36; } }
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", "Noto Sans KR", sans-serif; }
-html:lang(ko) body { word-break: keep-all; }
-header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
-header a { color: var(--fg); font-size: 14px; } header .name { font-weight: 700; font-size: 16px; text-decoration: none; margin-right: auto; }
-main { max-width: 1020px; margin: 0 auto; padding: 20px 16px 48px; }
-h1 { font-size: 30px; line-height: 1.25; margin: 4px 0; } .lead { margin: 0 0 18px; color: var(--muted); }
+:root { --navy: #1f3554; --cell: #ece8de; }
+@media (prefers-color-scheme: dark) { :root { --cell: #2b3a50; } }
 .work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 canvas { display: block; width: 100%; image-rendering: pixelated; }
 #pad { touch-action: none; cursor: crosshair; background: var(--card); border: 2px solid var(--navy); }
 @media (prefers-color-scheme: dark) { #pad { border-color: #6d87ab; } }
 #show { border: 0; cursor: pointer; }
 .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; align-items: center; }
-button, .btn { font: inherit; font-size: 14px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
-button[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
-button:disabled { opacity: .45; cursor: default; }
-button.go { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
-@media (prefers-color-scheme: dark) { button.go { background: #8fd0ff; border-color: #8fd0ff; color: #10203a; } }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+main button, .btn { font: inherit; font-size: 14px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+main button[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+main button:disabled { opacity: .45; cursor: default; }
+main button.go { background: var(--btn); border-color: var(--btn); color: var(--btn-ink); font-weight: 600; }
 .pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; }
-.pal button { min-height: 36px; padding: 0; border-radius: 4px; border: 1px solid rgb(0 0 0 / .25); }
-.pal button[aria-pressed="true"] { outline: 3px solid var(--fg); outline-offset: -1px; box-shadow: inset 0 0 0 2px #fff; }
+main .pal button { min-height: 36px; padding: 0; border-radius: 4px; border: 1px solid rgb(0 0 0 / .25); }
+main .pal button[aria-pressed="true"] { outline: 3px solid var(--fg); outline-offset: -1px; box-shadow: inset 0 0 0 2px #fff; }
 .pal label { position: relative; min-height: 36px; border: 1px dashed var(--muted); border-radius: 4px; display: grid; place-items: center; font-size: 20px; line-height: 1; cursor: pointer; }
 .pal input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-.start button { padding: 4px 8px; } .start canvas { width: 40px; height: 36px; }
+main .start button { padding: 4px 8px; } .start canvas { width: 40px; height: 36px; }
 #name, #login { font: inherit; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); width: 11em; max-width: 100%; }
 .gh { margin: 0; } .gh label { font-size: 15px; margin-right: 4px; } #ghSaid:empty { display: none; } #ghSaid { color: var(--fg); } .work { margin-top: 14px; }
 .note { font-size: 14px; color: var(--muted); margin: 6px 0; } #said { min-height: 1.6em; color: var(--fg); }
 .got { padding: 10px 14px; margin: 0 0 16px; border: 1px solid var(--line); background: var(--card); border-radius: 6px; } .got[hidden] { display: none; }
-h2 { font-size: 18px; margin: 22px 0 6px; }
-@media (max-width: 760px) { .work { display: flex; flex-direction: column; align-items: stretch; gap: 0; } .see, .do { display: contents; } .see > * { order: 3; } .do > * { order: 2; } #show { order: 0; margin-bottom: 12px; } .share { order: 1; margin-top: 0; } #said { order: 1; } h1 { font-size: 25px; } .lead { margin-bottom: 10px; } }
+main h2 { font-size: 24px; margin: 28px 0 6px; }
+@media (max-width: 760px) { .work { display: flex; flex-direction: column; align-items: stretch; gap: 0; } .see, .do { display: contents; } .see > * { order: 3; } .do > * { order: 2; } #show { order: 0; margin-bottom: 12px; } .share { order: 1; margin-top: 0; } #said { order: 1; } }
 </style>
 </head>
 <body>
-<header><a class="name" href="../" data-t="brand"></a><a id="other"></a><a href="https://dot-buddy.github.io/characters/" id="gallery" data-t="gallery"></a></header>
 <main>
 <h1 data-t="h1"></h1>
-<p class="lead" data-t="lead"></p>
+<p class="lede" data-t="lead"></p>
 <p class="got" id="got" hidden></p>
 <form class="row gh" id="gh"><label for="login" data-t="ghLabel"></label><input id="login" maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="octocat"><button class="go" data-t="ghGo"></button></form>
 <p class="note" id="ghSaid" role="status"></p>
@@ -67,6 +56,8 @@ h2 { font-size: 18px; margin: 22px 0 6px; }
     <h2 data-t="macH"></h2>
     <p class="note" data-t="mac"></p>
     <div class="row"><button id="png" data-t="png"></button><a class="btn" id="app" data-t="app"></a></div>
+    <h2 data-t="shareH"></h2>
+    <p class="note"><span data-t="share"></span> <a id="how" data-t="how"></a></p>
     <p class="note" data-t="priv"></p>
   </section>
 </div>
@@ -75,17 +66,17 @@ h2 { font-size: 18px; margin: 22px 0 6px; }
 (() => {
 'use strict';
 const KO = document.documentElement.lang === 'ko', $ = id => document.getElementById(id);
-const T = KO ? { brand: '도트 친구', gallery: '캐릭터', h1: '내 버디 그리기', lead: '칸을 색칠하면 바로 걸어 다녀요.', pen: '그리기', erase: '지우기', fill: '채우기', mirror: '양쪽 똑같이', face: '얼굴 붙이기', undo: '되돌리기', clear: '모두 지우기',
+const T = KO ? { h1: '내 버디 그리기', lead: '칸을 색칠하면 바로 걸어 다녀요.', pen: '그리기', erase: '지우기', fill: '채우기', mirror: '양쪽 똑같이', face: '얼굴 붙이기', undo: '되돌리기', clear: '모두 지우기',
   startH: '여기서 시작해도 돼요', link: '링크 복사', gif: 'GIF 저장', pfp: '프로필 사진 저장', ghLabel: 'GitHub 아이디로 만들기', ghGo: '만들기', ghWait: '찾는 중이에요…', ghNone: '그런 아이디를 못 찾았어요.', ghBusy: 'GitHub가 지금은 더 못 알려 준대요. 한 시간 안에 다시 돼요.', ghNet: 'GitHub에 연결하지 못했어요.', ghDone: n => `${n}의 기본 프로필 무늬예요. 원래 있던 무늬에 얼굴만 붙였어요.`, png: 'PNG 저장', macH: '맥에 데려가기', mac: 'PNG를 저장해서 바탕화면의 도트 친구 위에 끌어 놓으면 이 모습으로 살아요. Claude Code가 끝나면 알려 주고요.', app: '도트 친구 받기',
   priv: '그림은 이 기기에만 저장돼요. 링크에는 그림이 통째로 들어 있어서 서버로 보내는 게 없어요. GitHub 아이디를 넣을 때만 그 아이디를 GitHub에 물어봐요.', name: '이름', copied: '링크를 복사했어요. 받은 사람도 바로 볼 수 있어요.', copyFail: '복사가 막혀 있어요. 주소창의 주소를 복사해 주세요.', making: 'GIF를 만드는 중이에요…', saved: '저장했어요.',
-  empty: '먼저 몇 칸 칠해 주세요.', got: n => n ? `«${n}»를 만났어요! 고쳐 그려도 받은 링크는 그대로예요.` : '친구가 그린 버디예요! 고쳐 그려도 받은 링크는 그대로예요.', pad: '그림 칸 22×22. 화살표로 옮기고 스페이스로 칠해요', show: '그린 버디가 창 위를 걸어 다니는 미리보기. 누르면 뛰어요', color: '색', own: '다른 색 고르기', blank: '빈 칸', other: 'English', tools: '도구' }
-: { brand: 'Dot Buddy', gallery: 'Characters', h1: 'Draw a buddy', lead: 'Color a few squares and it starts walking.', pen: 'Draw', erase: 'Erase', fill: 'Fill', mirror: 'Mirror', face: 'Add a face', undo: 'Undo', clear: 'Clear',
+  empty: '먼저 몇 칸 칠해 주세요.', got: n => n ? `«${n}»를 만났어요! 고쳐 그려도 받은 링크는 그대로예요.` : '친구가 그린 버디예요! 고쳐 그려도 받은 링크는 그대로예요.', pad: '그림 칸 22×22. 화살표로 옮기고 스페이스로 칠해요', show: '그린 버디가 창 위를 걸어 다니는 미리보기. 누르면 뛰어요', color: '색', own: '다른 색 고르기', blank: '빈 칸', shareH: '갤러리에 올리기', share: '갤러리에는 걷기, 일하기, 잠자기처럼 동작마다 그린 그림이 있어야 올릴 수 있어요.', how: '올리는 방법', tools: '도구' }
+: { h1: 'Draw a buddy', lead: 'Color a few squares and it starts walking.', pen: 'Draw', erase: 'Erase', fill: 'Fill', mirror: 'Mirror', face: 'Add a face', undo: 'Undo', clear: 'Clear',
   startH: 'Or start from one of these', link: 'Copy link', gif: 'Save GIF', pfp: 'Save profile picture', ghLabel: 'Start from a GitHub username', ghGo: 'Make it', ghWait: 'Looking it up…', ghNone: 'No account by that name.', ghBusy: 'GitHub won’t answer more questions for now. Try again within the hour.', ghNet: 'Couldn’t reach GitHub.', ghDone: n => `This is the default picture GitHub made for ${n}, with a face.`, png: 'Save PNG', macH: 'Take it to your Mac', mac: 'Save the PNG and drop it on Dot Buddy. It moves onto your desktop and tells you when Claude Code is done.', app: 'Get Dot Buddy',
   priv: 'Your drawing stays on this device. The link itself holds the whole picture, so nothing is sent to a server. Only when you enter a GitHub username, your browser asks GitHub about it.', name: 'Name', copied: 'Link copied. Anyone who opens it sees your buddy.', copyFail: 'Copying is blocked here. Copy the address from the address bar instead.', making: 'Making the GIF…', saved: 'Saved.',
-  empty: 'Color a few squares first.', got: n => n ? `Meet “${n}”! You can draw over it; the link you got stays the same.` : 'A friend drew this buddy! You can draw over it; the link you got stays the same.', pad: 'Drawing grid, 22 by 22. Arrow keys move, Space colors', show: 'Your buddy walking on a window. Click to make it jump', color: 'Color', own: 'Pick another color', blank: 'Blank', other: '한국어', tools: 'Tools' };
+  empty: 'Color a few squares first.', got: n => n ? `Meet “${n}”! You can draw over it; the link you got stays the same.` : 'A friend drew this buddy! You can draw over it; the link you got stays the same.', pad: 'Drawing grid, 22 by 22. Arrow keys move, Space colors', show: 'Your buddy walking on a window. Click to make it jump', color: 'Color', own: 'Pick another color', blank: 'Blank', shareH: 'Put it in the gallery', share: 'The gallery needs a picture for each move, such as walking, working and sleeping.', how: 'How to share it', tools: 'Tools' };
 document.querySelectorAll('[data-t]').forEach(e => e.textContent = T[e.dataset.t]);
 $('name').placeholder = T.name; $('name').setAttribute('aria-label', T.name); $('pad').setAttribute('aria-label', T.pad); $('show').setAttribute('aria-label', T.show); $('tools').setAttribute('aria-label', T.tools); $('pal').setAttribute('aria-label', T.color);
-$('other').textContent = T.other; $('other').href = KO ? '../../draw/' : '../ko/draw/'; $('gallery').href += KO ? 'ko/' : ''; $('app').href = '../'; $('app').removeAttribute('role');
+$('app').href = '../#get'; $('how').href = 'https://github.com/dot-buddy/characters/blob/main/' + (KO ? 'README.ko.md#내-캐릭터-올리기' : 'README.md#share-your-character');
 
 const W = 22, H = 22, N = W * H, STARTERS = {"pip":{"w":18,"h":19,"pal":["1f3554","d4efff","8fd0ff","5fa8e0","ffffff","1d1411","f1958a","4a86c0"],"rows":[".......AAAAA......",".....AABBBBBAA....","...AABBBBCCCCCAA..","..ABBBBCCCCCCCCCA.","..ABBCCCCCCCCCCCA.",".ABBCCCCCCCCCCCCDA",".ABBCCCCEFCCEFCCDA",".ABCCCCCFFCCFFCCDA",".ABCCCCCFFCCFFCCDA","AABCCCGGCCFCFCGGDA","AABCCCCCCCCFCCCAAA","AABCCCCCCCCCCCCACA","..ADCCCCCCCCCDDAAA","..ADDDCCCCCDDDDDA.","...AADDDDDDDDDAA..",".....AADDDDDAA....",".....AAAAAAAAA....","....AHHHA.AHHHA...",".....AAA...AAA...."],"en":"Pip","ko":"핍"},"ghost":{"w":19,"h":19,"pal":["3b2f5c","ffffff","f6f3ff","d7cff0","1d1411","f4a6c4"],"rows":[".........A.........",".....AAAABAAAA.....","....ABBBBBBCBBA....","...ABBBCCCCCCCCA...","..ABBBCCCCCCCCCCA..",".ABBBCCCCCCCCCCCDA.",".ABBCCCCCCCCCCCCCA.",".ABCCCCBECCBECCCCA.",".ABCCCCEECCEECCCCDA",".ABCCCCEECCEECCCCDA",".ABCCFFCCECECFFCCDA","AABCCCCCCCECCCCCCDA","AABCCCCCCCCCCCCCAAA","AABCCCCCCCCCCCCCACA",".ABCCCCDDCCCCDDCAAA",".ABDCCDDDDCCDDDDCDA",".AAADDDDAADDDDAADDA",".A..ADDA..ADDA..ADA",".....AA....AA....AA"],"en":"Ghost","ko":"유령"},"snowman":{"w":17,"h":20,"pal":["2c3a4f","ffffff","f7fbff","1d1411","cfdcec","f28c28","f1958a","ef7f6a","d9534f","8a5a3b"],"rows":[".......AAA.......","....AAABBBAAA....","...ABBBBBCCCBA...","...ABBCCCCCCCA...","..ABBCBDCCBDCEA..","..ABBCDDFFDDCEA..","..ABCCDDCCDDEEA..","..ABGGCCDCDCGGA..","...ACCCCCDCCEA...","...ACCCCCCCCCA...","...ABCCCCCCCCA...","AAHIIHIIHIIHIIHI.","AABBBCCCCCCCCIAAA","ABBCCCCCCCCCCIAJA","ABBCCCCCACCCCIAAA","ABCCCCCCCCCCCEEEA",".AEECCCCCCCEEEEA.",".AAEEEEEAEEEEEAA.","...AAEEEEEEEAA...",".....AAAAAAA....."],"en":"Snowman","ko":"눈사람"}};
 const PALETTE = ['#1f3554', '#1d1411', '#6e4527', '#b3702f', '#df5b1a', '#f0a030', '#ffd95a', '#fff3c9', '#ffffff', '#d6dbe4', '#8b93a6', '#c43c3c', '#f1958a', '#f9c9d0', '#a678d8', '#3f7fc4', '#8fd0ff', '#d4efff', '#3f8f5a', '#8ccf7a'];
