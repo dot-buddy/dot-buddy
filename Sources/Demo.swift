@@ -1,5 +1,5 @@
 // Demo GIFs for the README, drawn offscreen with the app's own sprite and bubble renderers (no screen recording, nothing private on screen).
-//   DotBuddy --demo-gif <out.gif> [hero|jump|characters|chara:<id>]   (chara:<id> = a short loop of one character, used for community previews)
+//   DotBuddy --demo-gif <out.gif> [hero|jump|handover|characters|chara:<id>]   (chara:<id> = a short loop of one character, used for community previews)
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
@@ -139,6 +139,73 @@ func demoGIF(_ out: String, scene: String) -> Bool {
       cursor(mx, my)
       frames.append(st.frame())
     }
+  case "handover":
+    let S = 8, st = Stage(960, 540, floorY: 0), FP = 20.0
+    let pip = findChara("pip"), next = findChara("sprout")
+    let win = CGRect(x: 200, y: 36, width: 520, height: 180), top = Int(win.maxY), wl = Int(win.minX), wr = Int(win.maxX)
+    let c = st.ctx
+    func col(_ h: String, _ a: CGFloat = 1) -> CGColor { cg(h).copy(alpha: a)! }
+    func pet(_ ch: Chara, _ p: Pose, _ x: Double, _ y: Double) -> Int {
+      let cv = draw(ch, p); guard let img = cv.image() else { return Int(y) }
+      let X = Int(x / 3) * 3, Y = Int(y / 3) * 3
+      c.draw(img, in: CGRect(x: X - 16 * S, y: Y - (CH - 1 - GY) * S, width: CW * S, height: CH * S))
+      return Y + (GY - cv.top) * S
+    }
+    func pp(_ ch: Chara, _ m: String, _ t: Double, _ look: Int = 1) -> Pose { packPose(ch, m, max(0, t), look: look) }
+    func lerp(_ a: Double, _ b: Double, _ u: Double) -> Double { a + (b - a) * min(1, max(0, u)) }
+    func arc(_ u: Double, _ h: Double) -> Double { u < 0 || u > 1 ? 0 : 4 * h * u * (1 - u) }
+    func star(_ x: Int, _ y: Int, _ u: Double) {
+      let r = Int(16 + 74 * u) / 8 * 8, s = u < 0.5 ? 16 : 8
+      for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)] {
+        c.setFillColor(col(abs(dx) == 1 || abs(dy) == 1 ? "#ffd95a" : "#ffffff")); c.fill(CGRect(x: x + Int(Double(r) * dx) / 8 * 8 - s / 2, y: y + Int(Double(r) * dy) / 8 * 8 - s / 2, width: s, height: s))
+      }
+    }
+    let pipX = 550.0, meetD = 330.0, meetP = 550.0
+    let N = Int(FP * 8.6)
+    for i in 0..<N {
+      let raw = Double(i) / FP + 1.2, t = raw < 4.65 ? raw : (raw < 4.85 ? 4.65 : raw - 0.2)
+      let g = CGGradient(colorsSpace: RGB_SPACE, colors: [cg("#f4e8dc"), cg("#dfe6ea"), cg("#c9def2")] as CFArray, locations: [0, 0.35, 1])!
+      c.drawLinearGradient(g, start: .zero, end: CGPoint(x: 0, y: st.H), options: [])
+      c.setFillColor(col("#1f3554", 0.3)); c.fill(win.offsetBy(dx: 9, dy: -9))
+      c.setFillColor(col("#f4efe4")); c.fill(win)
+      c.setFillColor(col("#dcd3c0")); c.fill(CGRect(x: win.minX, y: win.maxY - 33, width: win.width, height: 33))
+      for (k, h) in ["#ff6b5e", "#ffc93c", "#4ecb71"].enumerated() { c.setFillColor(col(h)); c.fill(CGRect(x: wl + 15 + k * 24, y: top - 24, width: 15, height: 15)) }
+      c.setFillColor(col("#cfc5b0")); for (k, w) in [0.62, 0.44, 0.74, 0.3].enumerated() { c.fill(CGRect(x: wl + 24, y: top - 72 - k * 33, width: Int(452 * w) / 3 * 3, height: 12)) }
+      c.setFillColor(col("#fbf6ee")); c.fill(CGRect(x: 0, y: 0, width: 960, height: 24)); c.setFillColor(col("#e2d8c8")); c.fill(CGRect(x: 0, y: 24 - 3, width: 960, height: 3))
+      // The next one: pops up from behind the window, waves, high five, then takes over the laptop
+      var dp = pp(next, "idle", t), dx = Double(wl) - 60, dy = 24.0
+      switch t {
+      case ..<2.2: dx = meetD; dy = Double(top); dp = pp(next, "jump", 0.2); dp.sink = 40
+      case ..<2.55: dx = meetD; dy = Double(top); dp = pp(next, "jump", 0.2); dp.sink = Int(27 * (1 - (t - 2.2) / 0.35))
+      case ..<2.8: dx = meetD; dy = Double(top) + arc((t - 2.55) / 0.25, 32); dp = pp(next, "jump", 0.2)
+      case ..<4.0: dx = meetD; dy = Double(top); dp = pp(next, "wave", t)
+      case ..<4.3: dx = meetD; dy = Double(top); dp = pp(next, "crouch", t)
+      case ..<5.0: let u = (t - 4.3) / 0.7; dx = meetD + arc(u, 34); dy = Double(top) + arc(u, 78); dp = pp(next, "cheer", 0.3)
+      case ..<5.9: dx = meetD; dy = Double(top); dp = pp(next, "happy", t)
+      case ..<7.3: dx = lerp(meetD, 500, (t - 5.9) / 0.9); dy = Double(top); dp = t < 6.8 ? pp(next, "walk", t) : pp(next, "peek", t)
+      case ..<7.75: dx = 500; dy = Double(top); dp = pp(next, "wave", t)
+      default: dx = 500; dy = Double(top); dp = pp(next, "work", t); dp.laptop = Int(t * 6) % 2
+      }
+      _ = pet(next, dp, dx, dy)
+      // Pip: works, notices, high five, runs off the window's end
+      var p = pp(pip, "work", t, -1), px = pipX, py = Double(top), show = true
+      switch t {
+      case ..<2.5: p = pp(pip, "work", t); p.laptop = Int(t * 6) % 2
+      case ..<3.0: p = pp(pip, "startle", t, -1); py += arc((t - 2.5) / 0.3, 24)
+      case ..<4.0: p = pp(pip, "wave", t, -1)
+      case ..<4.3: px = meetP; p = pp(pip, "crouch", t, -1)
+      case ..<5.0: let u = (t - 4.3) / 0.7; px = meetP - arc(u, 34); py += arc(u, 78); p = pp(pip, "wave", 0, -1)
+      case ..<5.6: px = meetP; p = pp(pip, "wave", t, -1)
+      case ..<6.3: px = lerp(meetP, Double(wr) - 30, (t - 5.6) / 0.7); p = pp(pip, "walk", t * 1.6)
+      case ..<6.5: px = Double(wr) - 30; p = pp(pip, "crouch", t)
+      case ..<7.4: let u = (t - 6.5) / 0.9; px = lerp(Double(wr) - 30, 850, u); py = lerp(Double(top), 24, u * u) + arc(u, 70); p = pp(pip, u < 0.45 ? "cheer" : "fall", t)
+      case ..<8.4: px = lerp(850, 1130, (t - 7.4) / 0.9); py = 24; p = pp(pip, "roll", t); if pip.sprite?.motions["roll"] == nil { p.rot = Int(t * 8) % 4 }
+      default: show = false
+      }
+      if show { _ = pet(pip, p, px, py) }
+      if raw >= 4.65, raw < 5.15 { star(446, top + 78 + 96, (raw - 4.65) / 0.5) }
+      frames.append(st.frame())
+    }
   case "characters":
     let ids = ["pip", "mandu", "acorn", "sprout", "cloud", "candle", "pebble"], st = Stage(720, 200, floorY: 36)
     let acts = ["idle", "wave", "walk", "cheer", "work", "hum"]
@@ -216,5 +283,5 @@ func demoGIF(_ out: String, scene: String) -> Bool {
       frames.append(st.frame())
     }
   }
-  return writeGIF(frames, to: out, fps: scene == "jump" ? 20 : FPS)
+  return writeGIF(frames, to: out, fps: scene == "jump" || scene == "handover" ? 20 : FPS)
 }

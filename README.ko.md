@@ -54,7 +54,7 @@ Codex CLI, Gemini CLI, Cursor, opencode, Aider도 붙일 수 있어요: [docs/ag
 다른 캐릭터를 고르면 둘이 교대해요.
 
 <p align="center">
-  <img src="docs/media/handover.gif" alt="산타 모자를 쓴 핍이 창 위에서 노트북으로 일하는데, 옆에서 순록이 쏙 올라와 하이파이브를 하고, 핍은 창에서 뛰어내리고, 산타 모자가 날아와 순록 머리에 얹혀요" width="480">
+  <img src="docs/media/handover.gif" alt="핍이 창 위에서 노트북으로 일하는데, 옆에서 새싹 화분이 쏙 올라와 하이파이브를 하고, 핍은 창에서 뛰어내리고, 새싹 화분이 노트북을 이어받아요" width="480">
 </p>
 
 ## 설치

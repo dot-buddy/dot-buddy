@@ -7,7 +7,7 @@
 <!--
 docs/media/jump.gif (jump.ko.gif) is drawn offscreen with the app's own sprites and bubbles: `bin/DotBuddy --demo-gif docs/media/jump.gif jump`, DOTBUDDY_LANG=ko for the Korean one.
 docs/media/demo.gif is a real screen recording (one English take, used by both READMEs; macOS screencapture, then ffmpeg to GIF).
-docs/media/handover.gif is the Christmas version of "Changing shifts", drawn offscreen too (after December 26: one without the hat).
+docs/media/handover.gif is drawn the same way: `bin/DotBuddy --demo-gif docs/media/handover.gif handover`.
 -->
 <p align="center">
   <img src="docs/media/jump.gif" alt="You are in a browser while a session runs in another terminal tab. The pet on the terminal says the fix-login session is done, you click its bubble, and that tab comes to the front" width="720">
@@ -58,7 +58,7 @@ Seven come with the app, and there are [more to download](https://dot-buddy.gith
 Pick another character and the two change shifts:
 
 <p align="center">
-  <img src="docs/media/handover.gif" alt="Pip in a Santa hat works on a laptop on top of a window. Reindeer pops up beside it, they high-five, Pip jumps off the window, and the hat flies over and lands on Reindeer" width="480">
+  <img src="docs/media/handover.gif" alt="Pip works on a laptop on top of a window. Sprout pops up beside it, they high-five, Pip jumps off the window, and Sprout takes over the laptop" width="480">
 </p>
 
 ## Install
