@@ -1,6 +1,6 @@
 <h1 align="center"><img src="docs/media/icon.png" alt="" width="72"><br>Dot Buddy</h1>
 
-<p align="center"><b>A pixel pet for your Mac that tells you when Claude Code is done, and takes you to that tab.</b></p>
+<p align="center"><b>A pixel pet for your Mac that tells you when Claude Code or Codex is done, and takes you to that tab.</b></p>
 
 <p align="center">English | <a href="README.ko.md">한국어</a> · <a href="https://dot-buddy.github.io/characters/">Characters</a> · <a href="https://dot-buddy.github.io/draw/">Draw your own</a></p>
 
@@ -42,12 +42,12 @@ On a real desktop it looks like this:
 ## What it does
 
 - **Goes to the exact tab** in Terminal, iTerm2, Ghostty, WezTerm, kitty, cmux, pipden and tmux. Other apps, such as VS Code, come to the front ([details](docs/terminals.md)).
-- **Leaves your setup alone.** It reads the session files Claude Code already writes. No hooks, no settings changed, nothing added to your agent's context.
+- **Leaves your setup alone.** It reads the session files Claude Code and Codex CLI already write. No hooks, no settings changed, nothing added to your agent's context.
 - **Stays offline** unless you turn on the update check or open the list of community characters ([what it reads](docs/how-it-works.md)).
 - **Lives on your windows.** It walks along their top edges, climbs them, sits, naps, and lands where you throw it.
 - **Plays along** on a little xylophone, drum or keyboard now and then while you type. You can turn that off.
 
-Codex CLI, Gemini CLI, Cursor, opencode and Aider can join too: [docs/agents.md](docs/agents.md).
+It follows Claude Code and Codex CLI with no setup. Gemini CLI, Cursor, opencode and Aider can join too: [docs/agents.md](docs/agents.md).
 
 ## Characters
 
@@ -67,7 +67,7 @@ Pick another character and the two change shifts:
 brew install --cask doldoldol21/tap/dot-buddy
 ```
 
-Then give Claude Code something to do. Right-click the pet for settings.
+Then give Claude Code or Codex something to do. Right-click the pet for settings.
 
 You can also [install without Homebrew or build it yourself](docs/install.md); it's plain Swift with no dependencies and builds in about a minute. The same page covers updating and removing it.
 

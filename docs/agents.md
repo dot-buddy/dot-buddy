@@ -1,10 +1,10 @@
 # Other agents
 
-Dot Buddy follows Claude Code on its own by reading Claude Code's session files. Any other agent can join by calling the CLI that ships inside the app from its hooks. No code changes are needed.
+Dot Buddy follows Claude Code and Codex CLI on its own by reading the session files they write. Any other agent can join by calling the CLI that ships inside the app from its hooks. No code changes are needed.
 
-This page has copy-paste setups for Codex CLI, Gemini CLI, Cursor, opencode and Aider, plus a wrapper for anything else.
+This page says how [Codex CLI](#codex-cli) is read, and has copy-paste setups for Gemini CLI, Cursor, opencode and Aider, plus a wrapper for anything else.
 
-> **Status.** Every setup below was written against the agent's official documentation or source (links in [Sources](#sources), checked 2026-11). Codex CLI, Gemini CLI, opencode and Aider were then run on 2026-11-19 in a scratch home with a local mock model server (no account, no API key, no real model call); each section says exactly what ran. Cursor is a GUI app and was not run. What a section doesn't list as tested is still **untested**. Hook formats change between versions. If one breaks or you got it working, please open an issue or pull request.
+> **Status.** Every setup below was written against the agent's official documentation or source (links in [Sources](#sources), checked 2026-11). Gemini CLI, opencode and Aider were then run on 2026-11-19 in a scratch home with a local mock model server (no account, no API key, no real model call); each section says exactly what ran. Cursor is a GUI app and was not run. What a section doesn't list as tested is still **untested**. Hook formats change between versions. If one breaks or you got it working, please open an issue or pull request.
 
 ## The two commands
 
@@ -46,7 +46,7 @@ Check what the pet currently sees with `"$DOTBUDDY" --state`.
 
 ## `dotbuddy-hook`: the helper for JSON hooks
 
-Codex, Gemini CLI and Cursor pass hook data as JSON on stdin. The app ships a helper for that. Install it once from the pet's right-click menu (**Install Command-Line Tools**), or run:
+Gemini CLI and Cursor pass hook data as JSON on stdin. The app ships a helper for that. Install it once from the pet's right-click menu (**Install Command-Line Tools**), or run:
 
 ```bash
 "$HOME/Applications/Dot Buddy.app/Contents/MacOS/DotBuddy" --install-cli    # links dotbuddy and dotbuddy-hook into ~/.local/bin
@@ -68,62 +68,23 @@ It reads the session id, names the bubble `<tool> · <folder>` from `cwd` (or `w
 
 ## Codex CLI
 
-**Tested 2026-11-19, Codex CLI 0.170.0**, with `CODEX_HOME` and `HOME` in a scratch folder and a local mock model server. Nothing needs a login that way. Both options below fired with the exact config shown; details are under each option. Not exercised: `PermissionRequest` and `Interrupt` (they need an approval prompt or a keypress) and the `/hooks` trust screen (the test used `--dangerously-bypass-hook-trust`). Two options: `notify` is one line but only knows "turn finished"; hooks cover the full cycle. Use one, not both.
+**Nothing to set up** (versions after 0.3.67). Dot Buddy reads Codex sessions on its own, the way it reads Claude Code's: working, waiting for your approval or answer, done, the session's title, click-to-jump and the small reactions to reads, edits, tests and searches.
 
-### Option A: `notify` (done only)
-
-Codex runs the `notify` program after each turn with one JSON argument (`type` is `agent-turn-complete`, plus `thread-id`, `cwd` and more). In `~/.codex/config.toml`:
-
-```toml
-notify = ["/bin/sh", "-c", 'printf "%s" "$1" | DOTBUDDY_PID=$PPID ~/.local/bin/dotbuddy-hook codex thread-id idle', "dotbuddy"]
-```
-
-`DOTBUDDY_PID=$PPID` ties the session to the Codex process, so it disappears when Codex exits and clicking the bubble finds the terminal tab. Checked in the interactive TUI: `$PPID` was the Codex process. In `codex exec` Codex exits right after the turn, so `$PPID` there is 1 and the session vanishes at once; use hooks for scripted runs. `thread-id` is the same id the hooks call `session_id`. If the session vanishes right after the bubble appears in the TUI, Codex launched the command through another process; drop `DOTBUDDY_PID=$PPID`.
-
-The pet won't show Codex as busy with this option, only done.
-
-### Option B: hooks (busy, question, done, end)
-
-Codex loads lifecycle hooks from `~/.codex/hooks.json`. Every command hook gets JSON on stdin with `session_id` and `cwd`. Create or merge:
-
-```json
-{
-  "hooks": {
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "~/.local/bin/dotbuddy-hook codex session_id busy" }] }
-    ],
-    "PermissionRequest": [
-      { "hooks": [{ "type": "command", "command": "~/.local/bin/dotbuddy-hook codex session_id ask" }] }
-    ],
-    "PostToolUse": [
-      { "hooks": [{ "type": "command", "command": "~/.local/bin/dotbuddy-hook codex session_id busy" }] }
-    ],
-    "Stop": [
-      { "hooks": [{ "type": "command", "command": "~/.local/bin/dotbuddy-hook codex session_id idle '{}'" }] }
-    ],
-    "Interrupt": [
-      { "hooks": [{ "type": "command", "command": "~/.local/bin/dotbuddy-hook codex session_id idle" }] }
-    ],
-    "SessionEnd": [
-      { "hooks": [{ "type": "command", "command": "~/.local/bin/dotbuddy-hook codex session_id end" }] }
-    ],
-    "PreToolUse": [
-      { "matcher": "Bash", "hooks": [{ "type": "command", "command": "~/.local/bin/dotbuddy-hook codex session_id event:shell" }] },
-      { "matcher": "apply_patch", "hooks": [{ "type": "command", "command": "~/.local/bin/dotbuddy-hook codex session_id event:edit" }] }
-    ]
-  }
-}
-```
-
-Then run `/hooks` inside Codex and trust the new hooks; Codex skips hooks it hasn't been told to trust (without trust, `codex exec` ran none of them). Checked: `UserPromptSubmit`, `PostToolUse`, `Stop` (with the `{}` reply), `SessionEnd` and `PreToolUse` with matcher `Bash` (fired for a shell command, `--signal event shell --from codex`). The `Stop` hook replies `{}` because Codex expects JSON (or nothing) from it. `PostToolUse` puts the session back to busy after you approve a request. `PreToolUse` is only for gestures; drop it if you don't want them.
-
-| Codex hook | Dot Buddy |
+| What | Where it comes from |
 |---|---|
-| `UserPromptSubmit`, `PostToolUse` | `--report codex <session_id> busy` |
-| `PermissionRequest` | `--report … ask` |
-| `Stop`, `Interrupt` | `--report … idle` |
-| `SessionEnd` | `--report … end` |
-| `PreToolUse` `Bash` / `apply_patch` | `--signal event shell` / `edit` |
+| Which sessions are open | The transcripts (`~/.codex/sessions/…/rollout-*.jsonl`) that a `codex` process holds open for writing. `CODEX_HOME` is honored |
+| Working or done | The last turn marker in that transcript |
+| Waiting for you | Codex's background server, asked over its local control socket. It is asked only while a tool call is open, and only for the session's status. If Codex runs without that server, it is judged from the open call in the transcript |
+| Title | `~/.codex/session_index.jsonl` |
+| The terminal tab | The `codex` process in that tab |
+
+Subagents, Codex's own approval reviewer and `codex exec` runs don't show up as sessions. An approval that Codex's reviewer handles is not shown as a question.
+
+**Tested 2026-12-30, Codex CLI 0.180.0**, with real sessions: a prompt, an approval, the approved command running, done, and quitting, both with the background server and without it; then two tabs in one folder, `/new`, and `codex resume <id>`; and a question from Codex (`request_user_input`), and a terminal killed in the middle of a turn (the server finishes the turn, and the bubble follows it). Not exercised: the desktop app and editor extensions.
+
+- **Which tab.** The server runs the sessions of every terminal, and Codex doesn't record which tab shows which session. Dot Buddy matches them by the id on the command line, folder and start time, and remembers the match. If you resume from the list inside Codex with several tabs open in the same folder, a bubble can open the wrong one of those tabs. After `/new`, the previous session's bubble stays for about a minute and clicking it goes nowhere.
+- **Sessions begun in Codex's older transcript format** show the same states, but finished commands aren't recorded there, so there are no reactions to tests, commits or reads.
+- **If you followed an older version of this page**, remove its `dotbuddy-hook codex` lines from `~/.codex/hooks.json` and `notify` from `~/.codex/config.toml`. The session is counted once either way, but the reactions would come twice.
 
 ## Gemini CLI
 
@@ -319,8 +280,7 @@ Checked 2026-11-19.
 
 | Agent | What was checked | Source |
 |---|---|---|
-| Codex CLI | `notify` program, JSON argument, `agent-turn-complete`, `thread-id` | <https://learn.chatgpt.com/docs/config-file/config-advanced> (redirected from developers.openai.com/codex/config-advanced) |
-| Codex CLI | `hooks.json` location, event names, stdin fields (`session_id`, `cwd`), `PermissionRequest`, `Stop` output rule, `/hooks` trust review | <https://learn.chatgpt.com/docs/hooks> |
+| Codex CLI | Session status (`thread/read`, `waitingOnApproval`, `waitingOnUserInput`) | `codex app-server generate-json-schema` of 0.180.0. The transcript format is not documented; it was read from real sessions and from `codex-rs/rollout` and `codex-rs/protocol` at tag `rust-v0.180.0` in <https://github.com/openai/codex> |
 | Gemini CLI | `settings.json` hook shape, event names, stdin `session_id`, JSON-only stdout | <https://geminicli.com/docs/hooks/>, <https://geminicli.com/docs/hooks/reference> |
 | Gemini CLI | Built-in tool names for matchers | <https://geminicli.com/docs/reference/tools> |
 | Cursor | `~/.cursor/hooks.json` shape, event names, `conversation_id`, `beforeSubmitPrompt` output, permission-hook blocking | <https://cursor.com/docs/hooks> |

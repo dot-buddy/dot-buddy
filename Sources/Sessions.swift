@@ -1,4 +1,4 @@
-// Reading sessions: Claude session files, the shared --report folder, per-agent styling, and file watching
+// Reading sessions: Claude session files (Codex: Codex.swift), the shared --report folder, per-agent styling, and file watching
 import AppKit
 import CoreText
 import ServiceManagement
@@ -20,8 +20,9 @@ protocol SessionSource: AnyObject {
   func read(now: Double) -> [Sess]
   func jsonl(_ sid: String) -> URL?              // if there is a Claude-style transcript file (for live gestures); nil if not
   var watchDir: String? { get }                  // folder to re-read right away when it changes (its *.json files are watched too); nil means periodic reads only
+  var watchFiles: [String] { get }               // single files (or folders, for added files) to watch as well; written often, so their changes are collected for longer
 }
-extension SessionSource { func jsonl(_ sid: String) -> URL? { nil }; var watchDir: String? { nil } }
+extension SessionSource { func jsonl(_ sid: String) -> URL? { nil }; var watchDir: String? { nil }; var watchFiles: [String] { [] } }
 /// Shared status folder: one <tool>-<id>.json per session. {"tool","label","id","name","status": busy|idle|ask,"updatedAt": seconds,"pid"?}
 /// With a pid, the session is dropped when that process dies. Without one, it is dropped 30 minutes after the last report (2 hours if it was working)
 var REPORT_DIR: URL {
@@ -71,7 +72,7 @@ var TOOLS_FILE: URL {
   if let e = ProcessInfo.processInfo.environment["DOTBUDDY_TOOLS"], !e.isEmpty { return URL(fileURLWithPath: e) }
   return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("DotBuddy/tools.json")
 }
-let BUILTIN_STYLES: [String: ToolStyle] = ["claude": ToolStyle(label: T("클로드", "Claude"))]
+let BUILTIN_STYLES: [String: ToolStyle] = ["claude": ToolStyle(label: T("클로드", "Claude")), "codex": ToolStyle(label: T("코덱스", "Codex"), showLabel: true)]
 private var toolStyles: [String: ToolStyle] = BUILTIN_STYLES, toolStylesAt: Date? = .distantPast
 private let toolStylesLock = NSLock()
 /// Styling for that tool (re-read if the file changed — locked because both the source-reading thread and the main thread call it)
@@ -96,9 +97,10 @@ func toolStyle(_ tool: String) -> ToolStyle {
   return toolStyles[tool] ?? ToolStyle()
 }
 /// Enabled sources — add a new agent source here
-func makeSources() -> [SessionSource] { [Sessions(), ReportSource()] }
+func makeSources() -> [SessionSource] { [Sessions(), CodexSessions(), ReportSource()] }
 func readAll(_ srcs: [SessionSource], now: Double = Date().timeIntervalSince1970) -> [Sess] {
-  srcs.flatMap { $0.read(now: now) }.map { s in var s = s; if let l = toolStyle(s.tool).label { s.label = l }; return s }.sorted { ($0.mood.rawValue, $0.since) > ($1.mood.rawValue, $1.since) }
+  var seen = Set<String>()                                                    // a session read directly and also reported by a hook counts once, as read directly (sources come first)
+  return srcs.flatMap { $0.read(now: now) }.filter { seen.insert($0.id).inserted }.map { s in var s = s; if let l = toolStyle(s.tool).label { s.label = l }; return s }.sorted { ($0.mood.rawValue, $0.since) > ($1.mood.rawValue, $1.since) }
 }
 
 final class Sessions: SessionSource {   // Claude Code
@@ -197,7 +199,7 @@ final class Sessions: SessionSource {   // Claude Code
 // ---------- File watching (kqueue): session files are overwritten in place, so watch the folder (add/delete) and each file (write) separately ----------
 final class Watcher {
   private var sources: [String: DispatchSourceFileSystemObject] = [:]
-  private var scheduled = false
+  private var scheduled = false, slow = Set<String>()
   private let onChange: () -> Void
   init(onChange: @escaping () -> Void) { self.onChange = onChange }
   private func add(_ path: String, _ mask: DispatchSource.FileSystemEvent) {
@@ -206,15 +208,16 @@ final class Watcher {
     let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: mask, queue: .main)
     src.setEventHandler { [weak self, weak src] in
       if let ev = src?.data, !ev.intersection([.delete, .rename]).isEmpty { src?.cancel(); self?.sources[path] = nil }
-      self?.fire()
+      self?.fire(after: self?.slow.contains(path) == true ? 0.6 : 0.15)
     }
     src.setCancelHandler { close(fd) }
     src.resume()
     sources[path] = src
   }
   /// Sync the folders + the *.json files inside them to the current list (start watching new files, stop for vanished ones). A missing folder is checked again next time
-  func sync(dirs: [String]) {
-    var keep = Set(dirs)
+  func sync(dirs: [String], files: [String] = []) {
+    var keep = Set(dirs + files); slow = Set(files)
+    for f in files where sources[f] == nil { add(f, [.write, .extend, .delete, .rename]) }
     for dir in dirs {
       if sources[dir] == nil { add(dir, [.write, .delete, .rename]) }
       let names = Set(((try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []).filter { $0.hasSuffix(".json") }.map { dir + "/" + $0 })
@@ -223,10 +226,10 @@ final class Watcher {
     }
     for (p, src) in sources where !keep.contains(p) { src.cancel(); sources[p] = nil }
   }
-  /// Events that arrive together are collected for 0.15 s and handled once
-  private func fire() {
+  /// Events that arrive together are collected (0.15 s, transcripts 0.6 s) and handled once
+  private func fire(after: Double) {
     guard !scheduled else { return }
     scheduled = true
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.scheduled = false; self?.onChange() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in self?.scheduled = false; self?.onChange() }
   }
 }

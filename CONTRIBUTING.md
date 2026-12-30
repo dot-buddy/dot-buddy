@@ -69,6 +69,7 @@ Everything is plain Swift and AppKit compiled with `swiftc`. There is no Xcode p
 | `Sources/Pet.swift` | The pet window and the pet itself: movement, physics, reactions, notices, the right-click menu |
 | `Sources/Scene.swift` | Finding floors: screen bottom, widgets, window top edges, the Dock |
 | `Sources/Sessions.swift` | Session sources (Claude Code session files, the `--report` folder), `tools.json`, the file watcher |
+| `Sources/Codex.swift` | Codex sessions: open transcripts, the background server's status, matching a session to its terminal |
 | `Sources/Terminal.swift` | Click-to-jump: finding the terminal app and tab for a session |
 | `Sources/Chatter.swift` | Following a working session's transcript, and everything the pet says |
 | `Sources/Bubble.swift` | Drawing speech bubbles with the pixel fonts; saved settings |
