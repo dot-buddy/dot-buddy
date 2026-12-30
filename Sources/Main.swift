@@ -194,10 +194,14 @@ struct Main {
       openSession(pid: Int32(a[2]) ?? 0, id: a.count >= 5 ? a[4] : "", tool: a.count >= 4 ? a[3] : "claude", name: "")
       return
     }
-    if a.count >= 2 && a[1] == "--state" {
-      let l = readAll(makeSources())
-      let j: [String: Any] = ["mood": "\(l.first?.mood ?? .sleep)", "sessions": l.map { ["name": $0.name, "mood": "\($0.mood)", "pid": Int($0.pid), "tool": $0.tool, "label": $0.label, "why": $0.why] }]
-      print(String(decoding: try! JSONSerialization.data(withJSONObject: j, options: [.sortedKeys]), as: UTF8.self))
+    if a.count >= 2 && a[1] == "--state" {                                         // --state [n]: n times, a second apart, the way the running app keeps reading
+      let srcs = makeSources(), times = a.count >= 3 ? max(1, Int(a[2]) ?? 1) : 1
+      for k in 0..<times {
+        if k > 0 { Thread.sleep(forTimeInterval: 1) }
+        let l = readAll(srcs)
+        let j: [String: Any] = ["mood": "\(l.first?.mood ?? .sleep)", "sessions": l.map { ["name": $0.name, "mood": "\($0.mood)", "pid": Int($0.pid), "tool": $0.tool, "label": $0.label, "why": $0.why] }]
+        print(String(decoding: try! JSONSerialization.data(withJSONObject: j, options: [.sortedKeys]), as: UTF8.self)); fflush(stdout)
+      }
       return
     }
     if a.count >= 2 && a[1] == "--floors" {                                     // the floors currently visible (kind, height, span) — for checking

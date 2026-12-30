@@ -38,6 +38,7 @@ English | [한국어](settings.ko.md)
 | Problem | Try |
 |---|---|
 | The pet ignores my Claude Code sessions | Run `"$DOTBUDDY" --state`. If `sessions` is empty, check that `~/.claude/sessions/` has `.json` files while Claude Code runs. A recent Claude Code version is needed. |
+| The pet ignores my Codex sessions | A session appears with its first message. Codex CLI 0.180 is the tested version. If you moved `CODEX_HOME` in your shell only, the app doesn't see it: run `launchctl setenv CODEX_HOME <folder>` and reopen the app. |
 | Clicking a bubble doesn't switch tabs in Terminal, iTerm2 or Ghostty | Allow Dot Buddy under **System Settings → Privacy & Security → Automation**. |
 | Clicking a bubble does nothing | The session's terminal isn't a regular app (for example an IDE-hosted agent). Add an `open` command in `tools.json`. |
 | Bubble text uses the system font or shows boxes | The font download failed during the build. Rebuild with network access. |

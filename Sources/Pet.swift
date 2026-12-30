@@ -386,7 +386,7 @@ final class Pet: NSObject, NSMenuDelegate {
   func poll() {
     lastPoll = now
     guard extClaude else { if !list.isEmpty || true { applyPoll([]) }; return }     // If the extension is off, session files are neither looked at nor read
-    profile("watch") { watcher?.sync(dirs: sources.compactMap(\.watchDir)) }
+    profile("watch") { watcher?.sync(dirs: sources.compactMap(\.watchDir), files: sources.flatMap(\.watchFiles)) }
     if polling { pollAgain = true; return }
     polling = true
     ioQ.async { [weak self] in
@@ -2184,7 +2184,7 @@ final class Pet: NSObject, NSMenuDelegate {
   // ---- Chatter ----
   /// Tail-read only the transcripts of working (or asking) sessions. Idle sessions are let go
   func syncTails() {
-    let live = chatty > 0 ? Set(list.filter { ($0.mood == .work || $0.mood == .ask) && $0.tool == "claude" }.map(\.id)) : []   // Only Claude's transcript can be tailed
+    let live = chatty > 0 ? Set(list.filter { ($0.mood == .work || $0.mood == .ask) && ["claude", "codex"].contains($0.tool) }.map(\.id)) : []   // the agents whose transcript Tail can read
     for (sid, tl) in tails where !live.contains(sid) { tl.stop(); tails[sid] = nil }
     for sid in live where tails[sid] == nil && !tailPending.contains(sid) {
       tailPending.insert(sid)

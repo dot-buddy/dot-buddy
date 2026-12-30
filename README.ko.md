@@ -1,6 +1,6 @@
 <h1 align="center"><img src="docs/media/icon.png" alt="" width="72"><br>도트 친구 (Dot Buddy)</h1>
 
-<p align="center"><b>Claude Code가 끝나면 알려 주고, 그 탭으로 데려다주는 맥 바탕화면 도트 펫이에요.</b></p>
+<p align="center"><b>Claude Code나 Codex가 끝나면 알려 주고, 그 탭으로 데려다주는 맥 바탕화면 도트 펫이에요.</b></p>
 
 <p align="center"><a href="README.md">English</a> | 한국어 · <a href="https://dot-buddy.github.io/characters/ko/">캐릭터</a> · <a href="https://dot-buddy.github.io/ko/draw/">직접 그리기</a></p>
 
@@ -38,12 +38,12 @@ Claude Code에서 `/buddy`가 사라지고 나니 옆에 있던 작은 친구가
 ## 하는 일
 
 - **딱 그 탭으로 가요.** 터미널, iTerm2, Ghostty, WezTerm, kitty, cmux, pipden, tmux에서 돼요. VS Code 같은 다른 앱은 앞으로 가져와요([자세히](docs/terminals.ko.md)).
-- **내 설정은 그대로예요.** Claude Code가 남기는 세션 파일을 읽기만 해요. 훅을 깔거나 설정을 바꾸지 않고, 에이전트 컨텍스트에 아무것도 넣지 않아요.
+- **내 설정은 그대로예요.** Claude Code와 Codex CLI가 남기는 세션 파일을 읽기만 해요. 훅을 깔거나 설정을 바꾸지 않고, 에이전트 컨텍스트에 아무것도 넣지 않아요.
 - **인터넷은 거의 안 써요.** 업데이트 확인을 켜거나 다른 사람이 그린 캐릭터 목록을 열 때만 써요([무엇을 읽는지](docs/how-it-works.ko.md)).
 - **창 위에서 살아요.** 창 윗변을 걷고, 옆면을 오르고, 걸터앉고, 졸고, 집어 던지면 그 자리에 내려앉아요.
 - **같이 연주해요.** 타자를 치면 가끔 실로폰이나 북, 작은 키보드를 꺼내요. 끌 수 있어요.
 
-Codex CLI, Gemini CLI, Cursor, opencode, Aider도 붙일 수 있어요: [docs/agents.md](docs/agents.md)(영어).
+Claude Code와 Codex CLI는 설정 없이 바로 돼요. Gemini CLI, Cursor, opencode, Aider도 붙일 수 있어요: [docs/agents.md](docs/agents.md)(영어).
 
 ## 캐릭터
 
@@ -63,7 +63,7 @@ Codex CLI, Gemini CLI, Cursor, opencode, Aider도 붙일 수 있어요: [docs/ag
 brew install --cask doldoldol21/tap/dot-buddy
 ```
 
-그다음 Claude Code에 일을 시켜 보세요. 설정은 펫을 오른쪽 클릭하면 나와요.
+그다음 Claude Code나 Codex에 일을 시켜 보세요. 설정은 펫을 오른쪽 클릭하면 나와요.
 
 [Homebrew 없이 깔거나 직접 빌드](docs/install.ko.md)할 수도 있어요. 외부 라이브러리 없는 Swift 앱이라 1분쯤이면 빌드돼요. 업데이트와 지우는 방법도 그 페이지에 있어요.
 

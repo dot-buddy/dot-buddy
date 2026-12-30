@@ -3,9 +3,11 @@
 import json
 import shutil
 import os
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 os.environ["DOTBUDDY_LANG"] = "ko"   # the phrase checks below assume Korean (English is checked separately at the very end)
@@ -20,7 +22,7 @@ def check(name, got, want):
 
 
 def state(root, full=False):
-    env = {**os.environ, "DOTBUDDY_CLAUDE_DIR": root, "DOTBUDDY_SESSIONS": os.path.join(root, "reports")}
+    env = {**os.environ, "DOTBUDDY_CLAUDE_DIR": root, "DOTBUDDY_CODEX_DIR": os.path.join(root, "codex"), "DOTBUDDY_SESSIONS": os.path.join(root, "reports")}
     out = subprocess.run([BIN, "--state"], env=env, capture_output=True, text=True, check=True).stdout
     d = json.loads(out)
     if full:
@@ -177,6 +179,103 @@ with tempfile.TemporaryDirectory() as td:
         f.write(line[:20]); f.flush(); time.sleep(0.6); f.write(line[20:]); f.flush()
     out = pr.communicate(timeout=10)[0].split()
     check("기록 따라 읽기 — 몸짓", out, ["read", 'agentStart("Explore")', "agentDone", 'agentStart("")', "shell", "error", "bgDone"])
+# the same for a Codex transcript: gestures from finished steps. A search that finds nothing and a command stopped by the sandbox are not errors
+with tempfile.TemporaryDirectory() as td:
+    tj = os.path.join(td, "t.jsonl"); open(tj, "w").write("{}\n")
+    item = lambda **i: json.dumps({"type": "event_msg", "payload": {"type": "item_completed", "item": i}}, separators=(",", ":")) + "\n"
+    cmd = lambda c, code=0, kind="unknown", out="": item(type="CommandExecution", command=["/bin/zsh", "-lc", c], parsed_cmd=[{"type": kind, "cmd": c}], exit_code=code, aggregated_output=out)
+    pr = subprocess.Popen([BIN, "--tail-test", tj, "1.5"], stdout=subprocess.PIPE, text=True)
+    pr.stdout.readline()
+    with open(tj, "a") as f:
+        f.write(item(type="AgentMessage", content=[]) + cmd("rg nothing", 1, "search") + item(type="FileChange", changes={}) + cmd("npm test", 1) + cmd("git commit -m x") + cmd("touch /x", 1, out="Command denied by sandbox"))
+        f.write(item(type="Extension", kind="web.search", query="q") + item(type="SubAgentActivity", kind="started", agent_path="/root/reviewer") + item(type="SubAgentActivity", kind="completed", agent_path="/root/reviewer"))
+        f.write(json.dumps({"type": "event_msg", "payload": {"type": "patch_apply_end", "success": True}}, separators=(",", ":")) + "\n")   # the older transcript format
+    out = pr.communicate(timeout=10)[0].split()
+    check("Codex 기록 따라 읽기 — 몸짓", out, ["read", "edit", "test", "error", "commit", "shell", "web", 'agentStart("reviewer")', "agentDone", "edit"])
+
+
+# Codex sessions, read with no setup: a session is open while a process named codex holds its transcript for writing, and only the background server
+# knows about approvals. Here codex is a copy of our own binary, kept waiting, with the transcript as its stdin (macOS kills copies of its own programs), and the server is a thread that answers on the control socket
+def fake_codex_server(path, flags):
+    srv = socket.socket(socket.AF_UNIX); srv.bind(path); srv.listen(4)
+
+    def client(c):
+        f = c.makefile("rb")
+        while f.readline().strip(): pass
+        c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n")
+
+        def send(o):
+            d = json.dumps(o).encode()
+            c.sendall(bytes([0x81]) + (bytes([len(d)]) if len(d) < 126 else b"\x7e" + len(d).to_bytes(2, "big")) + d)
+        while len(h := f.read(2)) == 2:
+            n = h[1] & 127
+            if n == 126: n = int.from_bytes(f.read(2), "big")
+            mask = f.read(4); m = json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(f.read(n))))
+            if "id" not in m: continue
+            send({"method": "account/updated", "params": {"pad": "x" * 200}})       # notifications come in between
+            tid = m["params"].get("threadId")
+            send({"id": m["id"], "result": {} if m["method"] == "initialize" else {"thread": {"id": tid, "status": {"type": "active", "activeFlags": flags[tid]} if tid in flags else {"type": "notLoaded"}}}})
+
+    def serve():
+        while True:
+            try: threading.Thread(target=client, args=(srv.accept()[0],), daemon=True).start()
+            except OSError: return
+    threading.Thread(target=serve, daemon=True).start()
+    return srv
+
+
+with tempfile.TemporaryDirectory(dir="/tmp") as root:                              # a socket path has room for about 100 characters
+    cx = os.path.join(root, "codex"); day = os.path.join(cx, "sessions", "2026", "01", "02"); os.makedirs(day)
+    os.makedirs(os.path.join(cx, "app-server-control"))
+    exe = os.path.join(root, "codex-bin", "codex"); os.makedirs(os.path.dirname(exe)); shutil.copy(BIN, exe)
+    procs, now = {}, time.time()
+    iso = lambda ago: time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(now - ago))
+    ev = lambda ago, t, kind="event_msg", **p: json.dumps({"timestamp": iso(ago), "type": kind, "payload": {"type": t, **p}}) + "\n"
+    ctx = lambda who: ev(0, None, "turn_context", approvals_reviewer=who, approval_policy="on-request")
+    call = lambda text, i="c1": ev(0, "custom_tool_call", "response_item", call_id=i, name="exec", input=text)
+    ESC = 'tools.exec_command({cmd:"make",sandbox_permissions:"require_escalated"})'
+    path = lambda n: os.path.join(day, f"rollout-2026-01-02T00-00-00-{sid(n)}.jsonl")
+    sid = lambda n: f"01a2c4a6-e4fa-7880-8e24-{n:012d}"
+
+    def codex(n, source="vscode", thread="user", mode="r+"):
+        with open(path(n), "w") as o:
+            o.write(json.dumps({"timestamp": iso(0), "type": "session_meta", "payload": {"id": sid(n), "cwd": f"/work/p{n}", "source": source, "thread_source": thread, "base_instructions": {"text": "x" * 90000}}}) + "\n")
+        with open(path(n), mode) as i: procs[n] = subprocess.Popen([exe, "--tail-test", path(n), "60"], stdin=i, stdout=subprocess.DEVNULL)
+
+    def say(n, body):
+        with open(path(n), "a") as o: o.write(body)
+    try:
+        for n in range(1, 16):
+            codex(n, **{8: {"source": {"subagent": {"other": "guardian"}}, "thread": "guardian_review"}, 9: {"source": "exec"}, 10: {"mode": "r"}}.get(n, {}))
+        time.sleep(3); now = time.time()                                             # turns begin after codex started, except in 14 and 15
+        start, end = ev(0, "task_started"), ev(0, "task_complete")
+        say(1, start + ctx("user") + call("ls") + ev(0, "custom_tool_call_output", "response_item", call_id="c1", output="ok"))   # working
+        say(2, start + end)                                                         # finished
+        say(3, ev(3100, "task_started") + ev(3000, "turn_aborted"))                 # stopped long ago
+        a, b, q5 = sid(4), sid(5), sid(13)
+        say(4, start + ctx("user") + call(ESC))                                     # the server says: waiting for approval
+        say(5, start + ctx("user") + call(ESC))                                     # approved, now running
+        say(6, start + ctx("user") + call(ESC))                                     # not the server's session: judged from the transcript
+        say(7, start + ctx("auto_review") + call(ESC))                              # approvals go to Codex's own reviewer, not to you
+        say(8, start); say(9, start)                                                # a reviewer and codex exec
+        say(10, start)                                                              # only being read (a session list)
+        say(12, start + ctx("user") + ev(0, "message", "response_item", text="y" * 1000) * 700)   # the turn began far above the end. (11: no message sent yet)
+        say(13, start + ctx("user") + call("tools.request_user_input({})"))
+        say(14, ev(200, "task_started") + ev(100, "task_complete"))                 # finished before this codex started: opened again, not a new "done"
+        say(15, ev(100, "task_started") + ctx("user"))                              # codex died in the middle of the turn, and the session was opened again
+        with open(os.path.join(cx, "session_index.jsonl"), "w") as f:
+            f.write(json.dumps({"id": a, "thread_name": "옛 이름"}) + "\n" + json.dumps({"id": a, "thread_name": "승인 대기"}, ensure_ascii=False) + "\n")
+        srv = fake_codex_server(os.path.join(cx, "app-server-control", "app-server-control.sock"), {a: ["waitingOnApproval"], b: [], q5: ["waitingOnUserInput"]})
+        report(root, "codex", a, "busy", "--name", "훅이 알린 같은 세션")
+        time.sleep(0.3)
+        ss = state(root, full=True)["sessions"]
+        check("Codex — 세션 상태", {s["name"]: (s["mood"], s["why"]) for s in ss},
+              {"p1": ("work", ""), "p2": ("wait", ""), "p3": ("sleep", ""), "승인 대기": ("ask", "permission"), "p5": ("work", ""), "p6": ("ask", "permission"), "p7": ("work", ""), "p12": ("work", ""), "p13": ("ask", ""), "p14": ("free", ""), "p15": ("free", "")})
+        check("Codex — 도구·이름·프로세스", {(s["tool"], s["label"]) for s in ss} | {s["pid"] for s in ss if s["name"] == "p1"}, {("codex", "코덱스"), procs[1].pid})
+        srv.close(); procs[1].kill(); procs[1].wait()
+        check("Codex — 끝난 프로세스의 세션은 빠짐", "p1" in state(root)[1], False)
+    finally:
+        for p in procs.values(): p.kill()
 # a pack's hat spot (chara.json "hat"): found on the head by default, none with false, the brim's middle at [x, y] of the idle frame
 with tempfile.TemporaryDirectory() as td:
     src = os.path.join(HERE, "tests", "fixtures", "community", "ghost")

@@ -43,8 +43,8 @@ final class Tail {
     queued = true
     Tail.q.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.queued = false; self?.pull() }
   }
-  private static let marks = ["\"tool_use\"", "\"tool_result\"", "task-notification"].map { Data($0.utf8) }
-  private static let useMark = Data("\"tool_use\"".utf8), noteMark = Data("task-notification".utf8), errMark = Data("\"is_error\":true".utf8)
+  private static let marks = ["\"tool_use\"", "\"tool_result\"", "task-notification", "\"item_completed\"", "\"patch_apply_end\"", "\"web_search_end\"", "\"sub_agent_activity\""].map { Data($0.utf8) }
+  private static let useMark = Data("\"tool_use\"".utf8), noteMark = Data("task-notification".utf8), codexMark = Data("\"type\":\"event_msg\"".utf8), errMark = Data("\"is_error\":true".utf8)
   private func pull() {
     guard let h = FileHandle(forReadingAtPath: path) else { return }
     defer { try? h.close() }
@@ -63,8 +63,42 @@ final class Tail {
     buf.removeSubrange(buf.startIndex..<start)
     if buf.count > 4 * 1024 * 1024 { buf.removeAll() }                     // drop a huge line with no line break
   }
+  /// What a shell command is about (lowercased)
+  private static func shell(_ cmd: String) -> Chat {
+    if cmd.contains("git commit") { return .commit }
+    if cmd.range(of: #"(?<![\w./-])(pytest|jest|vitest|unittest|selftest\w*|(npm|pnpm|yarn|go|cargo|swift|make|bun) test|run_tests?\w*)"#, options: .regularExpression) != nil,
+       cmd.range(of: #"(^|[;&|(]\s*|\[\s*)test\s+-[a-z]\b"#, options: .regularExpression) == nil { return .test }   // `test -f` is not a test run
+    return .shell
+  }
+  /// A finished step in a Codex transcript
+  private func codex(_ i: [String: Any]) {
+    switch i["type"] as? String {
+    case "CommandExecution"?:
+      let kinds = (i["parsed_cmd"] as? [[String: Any]] ?? []).compactMap { $0["type"] as? String }
+      if !kinds.isEmpty, kinds.allSatisfy({ ["read", "search", "list_files"].contains($0) }) { emit(.read); return }   // a search that finds nothing exits with 1; not an error
+      emit(Tail.shell(((i["command"] as? [String])?.last ?? "").lowercased()))
+      if let c = i["exit_code"] as? Int, c != 0, i["aggregated_output"] as? String != "Command denied by sandbox" { emit(.error) }   // stopped by the sandbox: Codex asks to run it again outside
+    case "FileChange"?: emit(.edit)
+    case "WebSearch"?: emit(.web)
+    case "Extension"? where (i["kind"] as? String ?? "").hasPrefix("web"): emit(.web)
+    case "SubAgentActivity"?:
+      if i["kind"] as? String == "started" { emit(.agentStart(((i["agent_path"] as? String ?? "") as NSString).lastPathComponent)) }
+      else if i["kind"] as? String == "completed" { emit(.agentDone) }
+    default: break
+    }
+  }
   private func handle(_ line: Data) {
     guard Tail.marks.contains(where: { line.range(of: $0) != nil }) else { return }    // most lines need no parsing
+    if line.range(of: Tail.codexMark) != nil, let j = try? JSONSerialization.jsonObject(with: line) as? [String: Any], j["type"] as? String == "event_msg", let p = j["payload"] as? [String: Any] {
+      switch p["type"] as? String {
+      case "item_completed"?: codex(p["item"] as? [String: Any] ?? [:])
+      case "patch_apply_end"?: emit(.edit)                                    // these three: sessions begun in Codex's older transcript format, which doesn't record finished commands
+      case "web_search_end"?: emit(.web)
+      case "sub_agent_activity"?: codex(p.merging(["type": "SubAgentActivity"]) { $1 })
+      default: break
+      }
+      return
+    }
     if line.range(of: Tail.useMark) == nil, line.range(of: Tail.noteMark) == nil,          // only tool results: all that matters is an error or a helper finishing
        line.range(of: Tail.errMark) == nil, tools.isEmpty { return }
     guard let j = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let m = j["message"] as? [String: Any] else { return }
@@ -83,11 +117,7 @@ final class Tail {
         case "Skill": emit(.skill)
         case "Bash":
           let cmd = (inp["command"] as? String ?? "").lowercased()
-          if inp["run_in_background"] as? Bool == true { emit(.bgStart) }
-          else if cmd.contains("git commit") { emit(.commit) }
-          else if cmd.range(of: #"(?<![\w./-])(pytest|jest|vitest|unittest|selftest\w*|(npm|pnpm|yarn|go|cargo|swift|make|bun) test|run_tests?\w*)"#, options: .regularExpression) != nil,
-                  cmd.range(of: #"(^|[;&|(]\s*|\[\s*)test\s+-[a-z]\b"#, options: .regularExpression) == nil { emit(.test) }   // `test -f` is not a test run
-          else { emit(.shell) }
+          emit(inp["run_in_background"] as? Bool == true ? .bgStart : Tail.shell(cmd))
         default: break
         }
       case "tool_result"?:

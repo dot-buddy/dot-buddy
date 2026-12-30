@@ -27,6 +27,8 @@ Neither path runs commands. Local processes running as you are already trusted a
 **It reads files:**
 
 - Claude Code session files under `~/.claude/sessions/` and the tail of a working session's transcript (read-only).
+- Codex transcripts under `~/.codex/sessions/` that a running `codex` process holds open, and `~/.codex/session_index.jsonl` (read-only). To find them it lists the open files of your own processes named `codex`.
+- Codex's local control socket (`~/.codex/app-server-control/`), for the status of a session with an open tool call. It sends only `initialize` and `thread/read`.
 - Images and `chara.json` in the character folder, and Codex pets in `~/.codex/pets/`. Image dimensions are checked before decoding, and a Codex pet's `spritesheetPath` may not point outside its own folder.
 
 **Automation permission.** To focus a tab in Terminal or iTerm2, Dot Buddy sends AppleScript to that app, and macOS asks you for permission the first time.
