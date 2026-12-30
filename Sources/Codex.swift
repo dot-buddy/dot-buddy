@@ -266,7 +266,7 @@ final class CodexDaemon {
   private func frame(_ op: UInt8, _ d: Data) -> Bool {
     var f: [UInt8] = [0x80 | op]
     if d.count < 126 { f.append(0x80 | UInt8(d.count)) }
-    else if d.count < 65536 { f += [0x80 | 126, UInt8(d.count >> 8), UInt8(d.count & 0xff)] }
+    else if d.count < 65536 { f += [0xfe, UInt8(d.count >> 8), UInt8(d.count & 0xff)] }
     else { return false }                                                     // nothing sent here is that long
     let mask = (0..<4).map { _ in UInt8.random(in: 0...255) }
     f += mask
