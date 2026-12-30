@@ -68,7 +68,7 @@ It reads the session id, names the bubble `<tool> · <folder>` from `cwd` (or `w
 
 ## Codex CLI
 
-**Nothing to set up** (versions after 0.3.67). Dot Buddy reads Codex sessions on its own, the way it reads Claude Code's: working, waiting for your approval or answer, done, the session's title, click-to-jump and the small reactions to reads, edits, tests and searches.
+**Nothing to set up** (0.4.0 and later). Dot Buddy reads Codex sessions on its own, the way it reads Claude Code's: working, waiting for your approval or answer, done, the session's title, click-to-jump and the small reactions to reads, edits, tests and searches.
 
 | What | Where it comes from |
 |---|---|
@@ -76,13 +76,13 @@ It reads the session id, names the bubble `<tool> · <folder>` from `cwd` (or `w
 | Working or done | The last turn marker in that transcript |
 | Waiting for you | Codex's background server, asked over its local control socket. It is asked only while a tool call is open, and only for the session's status. If Codex runs without that server, it is judged from the open call in the transcript |
 | Title | `~/.codex/session_index.jsonl` |
-| The terminal tab | The `codex` process in that tab |
+| The terminal tab | The `codex` process in that tab, and the times in the log it keeps open (`~/.codex/log/tui/`) |
 
 Subagents, Codex's own approval reviewer and `codex exec` runs don't show up as sessions. An approval that Codex's reviewer handles is not shown as a question.
 
-**Tested 2026-12-30, Codex CLI 0.180.0**, with real sessions: a prompt, an approval, the approved command running, done, and quitting, both with the background server and without it; then two tabs in one folder, `/new`, and `codex resume <id>`; and a question from Codex (`request_user_input`), and a terminal killed in the middle of a turn (the server finishes the turn, and the bubble follows it). Not exercised: the desktop app and editor extensions.
+**Tested 2026-12-30, Codex CLI 0.180.0**, with real sessions: a prompt, an approval, the approved command running, done, and quitting, both with the background server and without it; then two tabs in one folder, `/new`, and `codex resume <id>`; two tabs in one folder that each open the other's session from the list; and a question from Codex (`request_user_input`), and a terminal killed in the middle of a turn (the server finishes the turn, and the bubble follows it). Not exercised: the desktop app and editor extensions.
 
-- **Which tab.** The server runs the sessions of every terminal, and Codex doesn't record which tab shows which session. Dot Buddy matches them by the id on the command line, folder and start time, and remembers the match. If you resume from the list inside Codex with several tabs open in the same folder, a bubble can open the wrong one of those tabs. After `/new`, the previous session's bubble stays for about a minute and clicking it goes nowhere.
+- **Which tab.** The server runs the sessions of every terminal, and Codex doesn't record which tab shows which session. Dot Buddy compares the moments a tab drew its answers with the moments the answers were written to the transcripts, so it follows a tab that opens another session from Codex's own list or with `/new`. Before a tab's first answer it goes by the id on the command line, the folder and the start time. So with several tabs in one folder, if you open a session from the list and it asks for your approval before it has said anything, that one bubble can open another of those tabs.
 - **Sessions begun in Codex's older transcript format** show the same states, but finished commands aren't recorded there, so there are no reactions to tests, commits or reads.
 - **If you followed an older version of this page**, remove its `dotbuddy-hook codex` lines from `~/.codex/hooks.json` and `notify` from `~/.codex/config.toml`. The session is counted once either way, but the reactions would come twice.
 
