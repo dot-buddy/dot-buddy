@@ -274,6 +274,38 @@ with tempfile.TemporaryDirectory(dir="/tmp") as root:                           
         check("Codex — 도구·이름·프로세스", {(s["tool"], s["label"]) for s in ss} | {s["pid"] for s in ss if s["name"] == "p1"}, {("codex", "코덱스"), procs[1].pid})
         srv.close(); procs[1].kill(); procs[1].wait()
         check("Codex — 끝난 프로세스의 세션은 빠짐", "p1" in state(root)[1], False)
+
+        # Two tabs in one folder, their sessions run by the server and opened from the list: the times of the answers say which tab shows which.
+        # By folder alone the busiest session would get the newest tab, which is the wrong way round here
+        now = time.time(); tabs = []; os.makedirs(os.path.join(cx, "log", "tui"))
+        at = lambda t: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".%03d" % (t % 1 * 1000)
+        said = lambda t: json.dumps({"timestamp": at(t) + "Z", "type": "response_item", "payload": {"type": "message", "role": "assistant", "content": []}}, separators=(",", ":")) + "\n"
+        drew = lambda t: f"{at(t)}123Z TRACE push_delta: \"글\"\n{at(t)}456Z DEBUG ConsolidateAgentMessage: replacing cells [1..2] with AgentMarkdownCell\n"
+        for n, t in ((20, now - 20), (21, now - 20.3)):                             # both answered at about the same time
+            with open(path(n), "w") as o:
+                o.write(json.dumps({"timestamp": iso(0), "type": "session_meta", "payload": {"id": sid(n), "cwd": os.path.realpath(root), "source": "cli", "thread_source": "user"}}) + "\n" + ev(30, "task_started") + said(t) + ev(20 if n == 20 else 25, "task_complete"))
+            with open(path(n), "r+") as i: procs[n] = subprocess.Popen([exe, "--tail-test", path(n), "60"], stdin=i, stdout=subprocess.DEVNULL, start_new_session=True)
+        for k in (0, 1):
+            log = os.path.join(cx, "log", "tui", f"{k}.1.log")
+            with open(log, "w") as o: o.write(drew(now - 20 - 0.3 * k + 0.004))
+            pid, fd = os.forkpty()
+            if pid == 0:
+                os.chdir(root); os.open(log, os.O_WRONLY | os.O_APPEND); os.set_inheritable(3, True)
+                for i in range(3, 10):
+                    try: os.set_inheritable(i, True)
+                    except OSError: pass
+                os.execv(exe, [exe, "--tail-test", log, "60"])
+            tabs.append((pid, fd, log)); time.sleep(1.2)                            # the second tab is the newer codex
+        pids = lambda: {s["name"]: s["pid"] for s in state(root, full=True)["sessions"] if s["pid"] in (tabs[0][0], tabs[1][0])}
+        for n in (20, 21):
+            with open(os.path.join(cx, "session_index.jsonl"), "a") as f: f.write(json.dumps({"id": sid(n), "thread_name": f"t{n}"}) + "\n")
+        check("Codex — 같은 폴더 두 탭, 답한 시각으로 짝짓기", pids(), {"t20": tabs[0][0], "t21": tabs[1][0]})
+        t = time.time()                                                             # the tabs switch sessions from the list, and each answers
+        say(20, said(t)); say(21, said(t + 0.2))
+        for k, u in ((1, t + 0.003), (0, t + 0.202)):
+            with open(tabs[k][2], "a") as o: o.write(drew(u))
+        check("Codex — 목록에서 서로 바꿔 열면 따라감", pids(), {"t20": tabs[1][0], "t21": tabs[0][0]})
+        for pid, fd, _ in tabs: os.kill(pid, 9); os.waitpid(pid, 0); os.close(fd)
     finally:
         for p in procs.values(): p.kill()
 # a pack's hat spot (chara.json "hat"): found on the head by default, none with false, the brim's middle at [x, y] of the idle frame

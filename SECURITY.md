@@ -28,6 +28,7 @@ Neither path runs commands. Local processes running as you are already trusted a
 
 - Claude Code session files under `~/.claude/sessions/` and the tail of a working session's transcript (read-only).
 - Codex transcripts under `~/.codex/sessions/` that a running `codex` process holds open, and `~/.codex/session_index.jsonl` (read-only). To find them it lists the open files of your own processes named `codex`.
+- The log a `codex` in a terminal keeps open under `~/.codex/log/tui/` (read-only). It holds the text of answers too; Dot Buddy keeps only the times they were drawn, in memory, to know which tab shows which session.
 - Codex's local control socket (`~/.codex/app-server-control/`), for the status of a session with an open tool call. It sends only `initialize` and `thread/read`.
 - Images and `chara.json` in the character folder, and Codex pets in `~/.codex/pets/`. Image dimensions are checked before decoding, and a Codex pet's `spritesheetPath` may not point outside its own folder.
 

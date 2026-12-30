@@ -16,6 +16,7 @@ final class CodexSessions: SessionSource {
   private lazy var daemon = CodexDaemon(root + "/app-server-control/app-server-control.sock")
   private let lock = NSLock()                                                 // read() runs on the io queue, watchFiles is asked for on main
   private var watching: [String] = []
+  private var drawn: [Int32: Drawn] = [:]                                     // codex in a terminal → when it drew its answers
   init() {
     let e = ProcessInfo.processInfo.environment
     let dir = [e["DOTBUDDY_CODEX_DIR"], e["CODEX_HOME"]].compactMap { $0 }.first { !$0.isEmpty } ?? NSHomeDirectory() + "/.codex"
@@ -34,11 +35,17 @@ final class CodexSessions: SessionSource {
     var open: [String: Int32] = [:], clients: [Int32] = []                    // transcript → the process writing it; codex in a terminal that writes none (its session runs in the server)
     if FileManager.default.fileExists(atPath: root + "/sessions") {
       for p in codexPids() {
-        let own = writtenFiles(p).filter { $0.hasPrefix(root + "/sessions/") && $0.hasSuffix(".jsonl") }
+        let files = writtenFiles(p), own = files.filter { $0.hasPrefix(root + "/sessions/") && $0.hasSuffix(".jsonl") }
         for f in own { open[f] = p }
-        if own.isEmpty, ttyPath(p) != nil { clients.append(p) }
+        guard own.isEmpty, ttyPath(p) != nil else { continue }
+        clients.append(p)
+        if let l = files.first(where: { $0.hasSuffix(".log") && $0.contains("/log/tui/") }) {
+          if drawn[p]?.path != l { drawn[p] = Drawn(l) }
+          drawn[p]?.pull()
+        }
       }
     }
+    drawn = drawn.filter { clients.contains($0.key) }
     rolls = rolls.filter { open[$0.key] != nil }
     for f in open.keys where rolls[f] == nil { rolls[f] = Rollout(f) }
     let live = rolls.values.filter { $0.shown }.sorted { $0.path < $1.path }
@@ -86,8 +93,9 @@ final class CodexSessions: SessionSource {
       if let j = try? JSONSerialization.jsonObject(with: Data(l)) as? [String: Any], let id = j["id"] as? String, let n = j["thread_name"] as? String { titles[id] = n }
     }
   }
-  /// Which terminal shows a session the server runs. Codex records no link between the two, so, in this order: the id on the command line
-  /// (codex resume <id>), the tab it was seen in before, the same folder and made just after that codex started, just the same folder.
+  /// Which terminal shows a session the server runs. Codex records no link between the two, so, in this order: the session whose latest answers were
+  /// written at the moments the tab drew them, the id on the command line (codex resume <id>), the tab it was seen in before, the same folder and
+  /// made just after that codex started, just the same folder.
   /// No match: the bubble still shows, but clicking it goes nowhere
   private func matchClients(_ rs: [Rollout], _ pids: [Int32]) -> [String: Int32] {
     guard !rs.isEmpty, !pids.isEmpty else { return [:] }
@@ -106,10 +114,20 @@ final class CodexSessions: SessionSource {
       near.sort { $0.gap < $1.gap }
       for n in near where out[n.r.id] == nil && left.contains(where: { $0.pid == n.pid }) { take(n.r, n.pid) }
     }
-    for r in rest { if let c = left.first(where: { procArgs($0.pid)?.range(of: Data(r.id.utf8)) != nil }) { take(r, c.pid) } }
+    // An answer is in the transcript and in the tab's log within a few milliseconds; tabs answering side by side are a tenth of a second or more apart
+    var shows: [(r: Rollout, pid: Int32, at: Double)] = []
+    for c in left {
+      for t in (drawn[c.pid]?.times ?? []).reversed() {                       // the latest answer that belongs to an open session says what the tab shows now
+        let near = rs.compactMap { r in r.said.map { abs($0 - t) }.min().map { (r: r, gap: $0) } }.min { $0.gap < $1.gap }
+        if let n = near, n.gap < 0.05 { shows.append((n.r, c.pid, t)); break }
+      }
+    }
+    for s in shows.sorted(by: { $0.at > $1.at }) where out[s.r.id] == nil { take(s.r, s.pid); s.r.sure = true }
+    for r in rest { if let c = left.first(where: { procArgs($0.pid)?.range(of: Data(r.id.utf8)) != nil }) { take(r, c.pid); r.sure = true } }
     for r in rest where left.contains(where: { $0.pid == r.tab }) { take(r, r.tab) }
     byStart(20, sameFolder: true)
-    for r in rest.filter({ $0.tab == 0 }) + rest.filter({ $0.tab > 0 && !pids.contains($0.tab) }) {   // the second group: its tab was closed, so it may have been opened again in another
+    // the second group: its tab was closed, or turned out to show another session when it was only a guess
+    for r in rest.filter({ $0.tab == 0 }) + rest.filter({ r in r.tab > 0 && (!pids.contains(r.tab) || !r.sure && !left.contains { $0.pid == r.tab }) }) {
       let same = left.filter { $0.cwd == r.cwd }.sorted { $0.start > $1.start }
       if let c = same.first(where: { $0.start <= r.made + 1 }) ?? same.first { take(r, c.pid) }
     }
@@ -117,9 +135,36 @@ final class CodexSessions: SessionSource {
       if let o = rs.first(where: { o in out[o.id].map { procStart($0) <= r.made + 1 } == true && o.cwd == r.cwd && !o.working && o.made < r.made && o.at < r.at }) { out[r.id] = out[o.id]; out[o.id] = nil }
     }
     byStart(3, sameFolder: false)                                             // codex -C <folder>: the folders differ, so only a very close start counts
+    for r in rs where out[r.id] == nil && pids.contains(r.tab) { out[r.id] = r.tab }   // the tab went on to another session (/new): clicking still goes where this one was
     return out
   }
 
+  /// When a codex in a terminal finished drawing its answers, from the log it keeps open. The answers' text is in there too; only the times are kept
+  final class Drawn {
+    let path: String
+    private(set) var times: [Double] = []
+    private var offset: UInt64 = 0, buf = Data()
+    private static let mark = Data(" ConsolidateAgentMessage".utf8)
+    init(_ path: String) { self.path = path }
+    func pull() {
+      guard let h = FileHandle(forReadingAtPath: path) else { return }
+      defer { try? h.close() }
+      let end = (try? h.seekToEnd()) ?? offset
+      if end < offset { offset = 0; buf = Data() }
+      if end > offset + 1024 * 1024 { offset = end - 1024 * 1024; buf = Data() }   // only the latest answers matter
+      guard end > offset, (try? h.seek(toOffset: offset)) != nil, let d = try? h.read(upToCount: Int(end - offset)) else { return }
+      offset += UInt64(d.count); buf.append(d)
+      guard let nl = buf.lastIndex(of: 0x0a) else { return }
+      let done = Data(buf[...nl]); buf = Data(buf[(nl + 1)...])
+      var from = done.startIndex
+      while let m = done.range(of: Drawn.mark, in: from..<done.endIndex) {
+        let start = done[..<m.lowerBound].lastIndex(of: 0x0a).map { $0 + 1 } ?? done.startIndex
+        if let t = isoTime(String(decoding: done[start..<m.lowerBound].prefix { $0 != 0x20 }, as: UTF8.self)) { times.append(t) }
+        from = m.upperBound
+      }
+      times = Array(times.suffix(8))
+    }
+  }
   /// One transcript, read on from where the last read stopped
   final class Rollout {
     let path: String
@@ -127,7 +172,8 @@ final class CodexSessions: SessionSource {
     private(set) var made = 0.0, working = false, at = 0.0                    // at: when the last turn started or ended; 0 = no turn yet
     private(set) var calls: [String: (at: Double, text: String)] = [:]        // tool calls of this turn without a result
     var old = 0.0                                                             // the `at` of a turn already judged to be from an earlier run
-    var tab: Int32 = 0                                                        // the codex in a terminal that was seen showing it
+    var tab: Int32 = 0, sure = false                                          // the codex in a terminal that was seen showing it; sure: not just by folder and time
+    private(set) var said: [Double] = []                                      // when its latest answers were written
     private var offset: UInt64 = 0, buf = Data(), reviewer = "", policy = ""
     init(_ path: String) {
       self.path = path
@@ -150,7 +196,7 @@ final class CodexSessions: SessionSource {
         back *= 8
       }
     }
-    private static let marks = ["\"task_started\"", "\"task_complete\"", "\"turn_aborted\"", "_call\"", "_call_output\"", "\"turn_context\""].map { Data($0.utf8) }
+    private static let marks = ["\"task_started\"", "\"task_complete\"", "\"turn_aborted\"", "_call\"", "_call_output\"", "\"turn_context\"", "\"role\":\"assistant\""].map { Data($0.utf8) }
     func pull(skipPartial: Bool = false) {
       guard let h = FileHandle(forReadingAtPath: path) else { return }
       defer { try? h.close() }
@@ -177,6 +223,7 @@ final class CodexSessions: SessionSource {
       case ("turn_context", _): reviewer = p["approvals_reviewer"] as? String ?? "user"; policy = p["approval_policy"] as? String ?? ""
       case ("event_msg", "task_started"): working = true; at = time; calls = [:]
       case ("event_msg", "task_complete"), ("event_msg", "turn_aborted"): working = false; at = time; calls = [:]
+      case ("response_item", "message"): if p["role"] as? String == "assistant" { said = Array((said + [time]).suffix(32)) }
       case ("response_item", let t?) where t.hasSuffix("_call"):
         if let id = p["call_id"] as? String { calls[id] = (time, (p["name"] as? String ?? "") + " " + (p["input"] as? String ?? p["arguments"] as? String ?? "")) }
       case ("response_item", let t?) where t.hasSuffix("_call_output"): if let id = p["call_id"] as? String { calls[id] = nil }

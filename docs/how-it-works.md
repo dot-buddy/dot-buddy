@@ -12,6 +12,7 @@ Dot Buddy reads Claude Code's own session files instead of installing hooks:
 Codex CLI sessions are read the same way, without hooks:
 
 - The transcripts under `~/.codex/sessions/` that a running `codex` process holds open are the open sessions. It reads their first line (folder, kind of session) and the turn and tool-call markers, starting near the end. It honors `CODEX_HOME`. Titles come from `~/.codex/session_index.jsonl`.
+- To know which tab shows which session, it reads the log each `codex` in a terminal keeps open (`~/.codex/log/tui/`) and keeps only the times answers were drawn, not their text.
 - While a tool call is open, it asks Codex's background server over its local socket whether that session waits for you. It asks for the status only, and never answers, resumes or changes a session.
 - New lines of a working session's transcript are followed for reactions, as above.
 
